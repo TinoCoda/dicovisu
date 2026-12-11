@@ -49,8 +49,8 @@ const CONJ = [
   { p: 'je', narr: ['na tunga', '~'], pqp: ['naba (ku)tunga', '✓'], imp: ['naba tunganga', '✓'], pc: ['na tungidi', '✓'] },
   { p: 'tu', narr: ['wa tunga', '✓'], pqp: ['waba (ku)tunga', '✓'], imp: ['waba tunganga', '✓'], pc: ['wa tungidi', '✓'] },
   { p: 'il, elle', narr: ['ka tunga / wa tunga', '✓'], pqp: ['kaba (ku)tunga', '✓'], imp: ['kaba tunganga', '✓'], pc: ['wa tungidi', '✓'] },
-  { p: 'nous', narr: ['ta tunga', '~'], pqp: ['taba (ku)tunga', '✓'], imp: ['taba tunganga', '~'], pc: ['ta tungidi', '~'] },
-  { p: 'vous', narr: ['la tunga', '~'], pqp: ['laba (ku)tunga', '~'], imp: ['laba tunganga', '~'], pc: ['la tungidi', '~'] },
+  { p: 'nous', narr: ['ta tunga', '✓'], pqp: ['taba (ku)tunga', '✓'], imp: ['taba tunganga', '~'], pc: ['tua tungidi', '✓'] },
+  { p: 'vous', narr: ['la tunga', '✓'], pqp: ['laba (ku)tunga', '~'], imp: ['laba tunganga', '~'], pc: ['lua tungidi', '✓'] },
   { p: 'ils, elles', narr: ['ba tunga', '~'], pqp: ['baba (ku)tunga', '✓'], imp: ['baba tunganga', '✓'], pc: ['ba tungidi', '✓'] },
 ];
 
@@ -158,7 +158,7 @@ export default function GrammarPage() {
           <Heading size="sm" mb={2}>Les personnes</Heading>
           <List spacing={1}>
             <ListItem><b>na</b> = je &nbsp;·&nbsp; <b>wa</b> = tu &nbsp;·&nbsp; <b>ka</b> ou <b>wa</b> = il, elle &nbsp;·&nbsp; <b>ta</b> = nous &nbsp;·&nbsp; <b>la</b> = vous &nbsp;·&nbsp; <b>ba</b> = ils</ListItem>
-            <ListItem>Dans le passé narratif, le sujet se fond avec le a du temps : tu + a = <i>ta</i> (nous), lu + a = <i>la</i> (vous). On trouve aussi <i>tuaba</i> et <i>luaba</i> pour nous et vous.</ListItem>
+            <ListItem>Dans le passé narratif, le sujet se fond avec le a du temps : tu + a = <i>ta</i> (nous), lu + a = <i>la</i> (vous). Au passé composé, il n’y a pas de a : on écrit <i>tua tungidi</i> et <i>lua tungidi</i>. On trouve aussi <i>tuaba</i> et <i>luaba</i> pour nous et vous au plus-que-parfait.</ListItem>
             <ListItem>Le dictionnaire cite souvent la forme en <i>wa</i> (« il/elle a… ») : c’est la même forme que pour tu, à une autre personne. En ibinda (H16d), « je » se dit <i>ya</i> (<i>yaba</i>) à la place de <i>na</i> (<i>naba</i>).</ListItem>
           </List>
         </Box>
