@@ -10,7 +10,7 @@ import '../index.css'
 createRoot(document.getElementById('root')).render(
   <StrictMode>
     <ColorModeScript initialColorMode={theme.config.initialColorMode} />
-    <BrowserRouter>
+    <BrowserRouter basename={import.meta.env.BASE_URL.replace(/\/$/, '') || '/'}>
       <ChakraProvider theme={theme}>
           <App />
       </ChakraProvider>

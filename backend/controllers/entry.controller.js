@@ -127,6 +127,52 @@ export const updateSense = async (req, res) => {
     }
 };
 
+// PUT /api/entries/:id  (headword, variants, note, toReview). The key and homograph number never change here.
+// A headword whose normalised key differs from the entry's key is refused (it would be another entry).
+export const updateEntry = async (req, res) => {
+    try {
+        const { id } = req.params;
+        if (!mongoose.Types.ObjectId.isValid(id)) return res.status(400).json({ success: false, message: 'Invalid entry id' });
+        const entry = await Entry.findById(id);
+        if (!entry) return res.status(404).json({ success: false, message: 'Entry not found' });
+        const { headword, variants, note, toReview } = req.body || {};
+        if (headword !== undefined) {
+            if (normalizeKey(headword) !== entry.key) return res.status(400).json({ success: false, message: 'headword must keep the same normalised key' });
+            entry.headword = headword;
+        }
+        if (variants !== undefined) {
+            if (!Array.isArray(variants)) return res.status(400).json({ success: false, message: 'variants must be an array' });
+            entry.variants = variants.filter((v) => typeof v === 'string' && v.trim() && v !== entry.headword);
+        }
+        if (note !== undefined) entry.note = String(note);
+        if (toReview !== undefined) entry.toReview = toReview === true;
+        await entry.save();
+        res.status(200).json({ success: true, data: entry });
+    } catch (error) {
+        res.status(500).json({ success: false, message: error.message });
+    }
+};
+
+// DELETE /api/entries/:id/senses/:senseId  (an entry is never emptied: the last sense cannot be removed)
+export const deleteSense = async (req, res) => {
+    try {
+        const { id, senseId } = req.params;
+        if (!mongoose.Types.ObjectId.isValid(id) || !mongoose.Types.ObjectId.isValid(senseId)) {
+            return res.status(400).json({ success: false, message: 'Invalid id' });
+        }
+        const entry = await Entry.findById(id);
+        if (!entry) return res.status(404).json({ success: false, message: 'Entry not found' });
+        const sense = entry.senses.id(senseId);
+        if (!sense) return res.status(404).json({ success: false, message: 'Sense not found' });
+        if (entry.senses.length <= 1) return res.status(400).json({ success: false, message: 'Cannot remove the last sense of an entry' });
+        sense.deleteOne();
+        await entry.save();
+        res.status(200).json({ success: true, data: entry });
+    } catch (error) {
+        res.status(500).json({ success: false, message: error.message });
+    }
+};
+
 // GET /api/entries/statistics
 export const getEntryStatistics = async (req, res) => {
     try {

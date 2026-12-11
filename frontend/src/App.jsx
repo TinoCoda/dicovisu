@@ -4,6 +4,7 @@ import {Route, Routes} from "react-router-dom"
 import { useAuthStore } from './store/authStore'
 
 import Navbar from './components/NavBar'
+import EntryHomePage from './pages/EntryHomePage'
 import HomePage from './pages/HomePage'
 import DetailPage from './pages/DetailPage'
 import LoginPage from './pages/LoginPage'
@@ -11,6 +12,13 @@ import LoginPage from './pages/LoginPage'
 // Everything below is reached by navigating from the home/search/detail
 // pages, never needed for the initial paint — split into separate chunks
 // so a plain learner never downloads the admin/CRUD bundles.
+// Entry -> senses screens (main routes)
+const EntryDetailPage = lazy(() => import('./pages/EntryDetailPage'))
+const AddEntryPage = lazy(() => import('./pages/AddEntryPage'))
+const EditEntryPage = lazy(() => import('./pages/EditEntryPage'))
+const EntryStatisticsPage = lazy(() => import('./pages/EntryStatisticsPage'))
+const ImportEntriesJson = lazy(() => import('./pages/ImportEntriesJson'))
+// Old flat words screens, kept under /legacy/* while /api/words still exists
 const AddNewEntry = lazy(() => import('./pages/AddNewEntry'))
 const AddNewLANG = lazy(() => import('./pages/AddNewLANG'))
 const EditWordPage = lazy(() => import('./pages/EditWordPage'))
@@ -56,14 +64,21 @@ function App() {
           </Center>
         }>
           <Routes>
-            <Route path='/' element={<HomePage/>} /> {/* Home page route */}
-            <Route path='/add' element={<AddNewEntry/>} />
-            <Route path='/details' element={<DetailPage/>} />
-            <Route path="/edit-word/:id" element={<EditWordPage />} />
+            <Route path='/' element={<EntryHomePage/>} />
+            <Route path='/entry/:id' element={<EntryDetailPage/>} />
+            <Route path='/add' element={<AddEntryPage/>} />
+            <Route path='/edit-entry/:id' element={<EditEntryPage/>} />
+            <Route path='/bulk-import' element={<ImportEntriesJson/>} />
+            <Route path='/statistics' element={<EntryStatisticsPage/>} />
             <Route path='/languages' element={<AddNewLANG/>} />
-            <Route path='/bulk-import' element={<AddWordsByJson/>} />
-            <Route path='/statistics' element={<StatisticsPage/>} />
             <Route path='/users' element={<ManageUsers/>} />
+            {/* Old flat words screens */}
+            <Route path='/legacy' element={<HomePage/>} />
+            <Route path='/legacy/add' element={<AddNewEntry/>} />
+            <Route path='/details' element={<DetailPage/>} />
+            <Route path='/edit-word/:id' element={<EditWordPage />} />
+            <Route path='/legacy/bulk-import' element={<AddWordsByJson/>} />
+            <Route path='/legacy/statistics' element={<StatisticsPage/>} />
             <Route path='/logout' element={<LogoutPage/>} />
           </Routes>
         </Suspense>
