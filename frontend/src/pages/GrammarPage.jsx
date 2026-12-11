@@ -8,6 +8,16 @@ import { useNavigate } from 'react-router-dom';
 const TENSES = [
   { name: 'Infinitif', form: 'tunga(ku)', sense: 'Le verbe sans temps ni personne : la forme de dictionnaire.', bentley: 'simple verb' },
   {
+    name: 'Présent et futur', form: 'mu + verbe',
+    sense: 'Le présent et le futur se ressemblent : c’est le ton qui fait la différence. mu à ton haut = présent ; mu à ton bas = futur. L’orthographe de Dicovisu ne note pas les tons : la différence ne se voit pas à l’écrit.',
+    bentley: 'Present Indefinite et Future (à comparer)',
+  },
+  {
+    name: 'Présent progressif', form: 'mutu wu mu khuama (forme courte) ; mutu wudi ku mu khuama (forme pleine, emphatique)',
+    sense: 'Pour dire que l’action est en train de se faire. La forme pleine est (sujet) + di + ku + mu + verbe ; on supprime souvent di et ku et on garde seulement mu : c’est toujours le présent progressif. Exemple : « la tête est en train de me déranger », c’est-à-dire « j’ai mal à la tête ».',
+    bentley: 'Present Indefinite Continuous (Nkwizanga : « je viens »)',
+  },
+  {
     name: 'Parfait', form: 'tungidi',
     sense: 'L’action est finie et le résultat est là maintenant : « je viens de finir de construire ». Les locuteurs le ressentent souvent comme un présent ou un passé récent.',
     bentley: 'Present Perfect (Ngijidi : « je suis venu »)',
@@ -81,7 +91,7 @@ export default function GrammarPage() {
         </Box>
 
         <Text fontSize="sm" color="text-muted">
-          Cette page est en cours de rédaction. Les équivalents de Bentley (1887) décrivent le kikongo de San Salvador : ils servent de comparaison
+          Cette page est en cours de rédaction (le futur, la négation et les autres personnes restent à compléter). Les équivalents de Bentley (1887) décrivent le kikongo de San Salvador : ils servent de comparaison
           et peuvent différer du H131. Les liens entre un verbe et ses formes passées, dans les fiches, portent les mêmes noms.
         </Text>
         <Button alignSelf="center" variant="outline" onClick={() => navigate('/')}>Retour à la recherche</Button>
