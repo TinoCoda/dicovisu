@@ -8,3 +8,5 @@ package-lock.json
 .env
 .claude
 /docs/
+# Local working notes (never published)
+planning/
