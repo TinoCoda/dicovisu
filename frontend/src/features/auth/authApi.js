@@ -1,8 +1,9 @@
 import axios from 'axios';
+import { SERVER_API_URL } from '../../api/config/serverUrl.js';
 
 import { baseStore } from '../../store/global';
 
-const API_BASE_URL = '/api'; // früher war's 'http://localhost:5000/api'
+const API_BASE_URL = `${SERVER_API_URL}/api`; // früher war's 'http://localhost:5000/api'
 
 
 
