@@ -30,7 +30,8 @@ test('fusionner: one entry, one sense, everything kept in sense.merged', () => {
     assert.ok(s.example.includes('c1') && s.example.includes('a1'));
     assert.equal(s.merged.length, 2);
     assert.deepEqual(s.merged.map((m) => m.word).sort(), ['Kutu', 'kutu']);
-    assert.equal(e.variants.length, 1);
+    assert.equal(e.variants.length, 0, 'headword and variants are lowercase, so kutu/Kutu collapse');
+    assert.equal(e.headword, 'kutu');
 });
 
 test('fusionner: primary = form named in the note', () => {
@@ -97,7 +98,7 @@ test('deux entrees with identical (gloss, languages) in a 3-word group: folded, 
     assert.equal(es[0].senses[0].merged.length, 2);
     assert.equal(es[1].headword, 'meno');
     assert.equal(es[1].senses[0].tonalForm, 'mêno');
-    assert.ok(es.every((e) => e.toReview));
+    assert.ok(es.every((e) => !e.toReview), 'decided by Tino: no longer toReview');
     assert.equal(checkInvariants([a, b, c], p.creates).ok, true);
 });
 
@@ -172,7 +173,7 @@ test('entry headword and variants carry no accent; exact spelling goes to tonalF
     for (const e of p.creates) assert.ok(![e.headword, ...e.variants].some((f) => /[̀-ͯ]/.test(f.normalize('NFD'))), `${e.key}: ${e.headword}`);
     const meno = only(p, 'meno');
     assert.deepEqual(meno.map((e) => [e.homograph, e.headword, e.senses[0].meaning, e.senses[0].tonalForm]), [[1, 'meno', 'moi', ''], [2, 'meno', 'dents', 'mêno']]);
-    assert.equal(only(p, 'mutu')[0].headword, 'Mutu');
+    assert.equal(only(p, 'mutu')[0].headword, 'mutu');
     assert.ok(only(p, 'mutu')[0].senses.some((s) => s.tonalForm === 'Mùtú'));
     const kik = only(p, 'kikoba')[0];
     assert.ok(kik.senses[0].merged.some((m) => m.word === 'kìkoba'), 'original spelling kept in merged');
@@ -186,11 +187,104 @@ test('French tokens keep their accents in headword/variants; Kikongo ones lose t
     const ws = [w('Mbele maçon', 'Truelle'), w('Bière', 'Bière'), w('mêno', 'dents'), w('Duté', 'Thé')];
     const p = buildPlan(ws, [], dec([]));
     const by = Object.fromEntries(p.creates.map((e) => [e.key, e.headword]));
-    assert.equal(by['mbele macon'], 'Mbele maçon');
+    assert.equal(by['mbele macon'], 'mbele maçon');
     assert.equal(by['biere'], 'Bière');
     assert.equal(by['meno'], 'meno');
     assert.equal(by['dute'], 'Duté');
-    assert.deepEqual(p.headKept.filter((k) => k.kind === 'francais').map((k) => k.tokens[0]).sort(), ['Bière', 'maçon']);
-    assert.equal(p.headKept.filter((k) => k.kind === 'douteux').length, 1);
-    assert.equal(p.headChanges.length, 1); // only mêno
+    assert.deepEqual(p.headKept.filter((k) => k.kind === 'francais').map((k) => k.tokens[0]).sort(), ['Bière', 'Duté', 'maçon']);
+    assert.equal(p.headKept.filter((k) => k.kind === 'douteux').length, 0);
+    assert.ok(p.headChanges.some((c) => c.from === 'mêno' && c.to === 'meno'));
+    assert.ok(!p.headChanges.some((c) => /Bière|Duté/.test(c.from)));
+});
+
+const LONG = "voyelle longue = ton montant puis descendant sur une même voyelle";
+
+test('doubled vowels: headword simplified, original spelling in tonalForm, fixed sentence in note', () => {
+    const p = buildPlan([w('bòòma', 'peur', ['H16d'])], [], dec([]));
+    const [e] = p.creates;
+    assert.equal(e.headword, 'boma');
+    assert.equal(e.key, 'boma');
+    assert.equal(e.senses[0].tonalForm, 'bòòma');
+    assert.equal(e.senses[0].note, `Graphie d'origine : bòòma (${LONG})`);
+    assert.equal(p.simplifiedList.length, 1);
+    assert.equal(e.__origin, undefined, 'no transient field leaks');
+});
+
+test('key collision after simplification: never merged, distinct homographs, toReview, reported', () => {
+    const boma = w('boma', 'frapper'), booma = w('bòòma', 'peur');
+    const ws = [w('meno', 'moi'), w('mêno', 'dents'), w('mèèno', 'dents (long)'), boma, booma];
+    const p = buildPlan(ws, [], dec([['meno', 'deux entrees', '']]));
+    const meno = only(p, 'meno').map((e) => [e.homograph, e.senses[0].meaning, e.toReview]);
+    assert.deepEqual(meno, [[1, 'moi', true], [2, 'dents', true], [3, 'dents (long)', true]]);
+    const bo = only(p, 'boma');
+    assert.deepEqual(bo.map((e) => [e.homograph, e.senses[0].meaning, e.toReview]), [[1, 'frapper', true], [2, 'peur', true]]);
+    assert.equal(p.collisions.length, 2);
+    assert.ok(p.collisions[0].entries.every((e) => e.glosses.length && e.languages.length));
+    const inv = checkInvariants(ws, p.creates);
+    assert.equal(inv.ok, true, inv.errors.join('; '));
+    assert.equal(buildPlan(ws, p.creates, dec([['meno', 'deux entrees', '']])).creates.length, 0, 'idempotent');
+});
+
+test('no collision: simplified entry alone is not toReview; French untouched', () => {
+    const p = buildPlan([w('mèèno', 'dents'), w('Bière', 'Bière')], [], dec([]));
+    assert.equal(p.collisions.length, 0);
+    assert.ok(p.creates.every((e) => !e.toReview && e.homograph === 1));
+    assert.equal(p.creates.find((e) => e.key === 'meno').headword, 'meno');
+    assert.equal(p.creates.find((e) => e.key === 'biere').headword, 'Bière');
+});
+
+test('nena: G42 is replaced by H131 in the fused sense, the old code stays in merged', () => {
+    const p = buildPlan([w('Nêna', 'Cabiner', ['G42']), w('nena(ku)', 'Aller à la selle', ['H131'], { example: 'e' })], [], dec([['nena', 'fusionner', 'x']]));
+    const s = p.creates[0].senses[0];
+    assert.deepEqual(s.language, ['H131']);
+    assert.deepEqual(s.merged.find((m) => m.word === 'Nêna').language, ['G42']);
+    assert.equal(p.creates[0].headword, 'nena(ku)');
+    const only42 = buildPlan([w('Nêna', 'Cabiner', ['G42']), w('nena(ku)', 'Aller', ['H16'], { example: 'e' })], [], dec([['nena', 'fusionner', 'x']]));
+    assert.deepEqual(only42.creates[0].senses[0].language.sort(), ['H131', 'H16']);
+});
+
+test('headword and variants are lowercase for Kikongo, French keeps its case', () => {
+    const p = buildPlan([w('Kikoba', 'lèvre'), w('Duté', 'Thé'), w('Bière', 'Bière')], [], dec([]));
+    const by = Object.fromEntries(p.creates.map((e) => [e.key, e.headword]));
+    assert.deepEqual(by, { kikoba: 'kikoba', dute: 'Duté', biere: 'Bière' });
+});
+
+test('noka: the two "pleuvoir" are fused, 2 senses with tone notes', () => {
+    const ws = [w('noka (ku)', 'pleuvoir', ['H16', 'H131']), w('nôka', 'transpirer'), w('noka', 'pleuvoir', ['H131']), w('noka(ku)', 'Transpirer')];
+    const p = buildPlan(ws, [], dec([['noka', 'deux sens', 'long o transpirer, o bref pleuvoir']]));
+    assert.equal(p.creates.length, 1);
+    const ss = p.creates[0].senses;
+    assert.equal(ss.length, 2);
+    assert.ok(ss.every((s) => s.merged.length === 2));
+    assert.match(ss.find((s) => /pleuvoir/i.test(s.meaning)).note, /bref/);
+    assert.match(ss.find((s) => /transpirer/i.test(s.meaning)).note, /long/);
+    assert.equal(p.creates[0].toReview, false);
+    assert.equal(checkInvariants(ws, p.creates).ok, true);
+});
+
+test('baluka: the two "Tourner" are fused, 2 senses', () => {
+    const ws = [w('baluka(ku)', 'Se retourner'), w('Baluka (koko kua lukhento)', 'Tourner (à gauche)'), w('baluka (koko kua lukhento,koko kua lubakala)', 'Tourner (à gauche, droite)')];
+    const p = buildPlan(ws, [], dec([['baluka', 'deux sens', '']]));
+    assert.equal(p.creates.length, 1);
+    assert.equal(p.creates[0].senses.length, 2);
+    assert.equal(p.creates[0].senses[1].merged.length, 2);
+});
+
+test('longa: 2 entries, the verb (enseigner + éduquer) with 2 senses and the noun (assiette)', () => {
+    const ws = [w('lönga(ku)', 'enseigner', ['H16d']), w('lönga(lu)', 'assiette'), w('longa(ku)', 'Éduquer')];
+    const p = buildPlan(ws, [], dec([['longa', 'deux entrees', 'nom longa, assiette. et longa verbe']]));
+    const es = only(p, 'longa');
+    assert.equal(es.length, 2);
+    assert.deepEqual(es.map((e) => e.senses.map((s) => s.meaning)), [['enseigner', 'Éduquer'], ['assiette']]);
+    assert.deepEqual(es.map((e) => e.homograph), [1, 2]);
+    assert.equal(checkInvariants(ws, p.creates).ok, true);
+});
+
+test('tunga and mutu keep one sense per distinct word; bedi keeps 4 entries; vukidi stays toReview', () => {
+    const t = [w('tunga(phidi)', 'Tisser'), w('Tunga', 'Coudre'), w('tunga(ku)', 'Construire')];
+    assert.equal(buildPlan(t, [], dec([['tunga', 'deux sens', '']])).creates[0].senses.length, 3);
+    const b = ['wa', 'ka', 'tua', 'lua', 'ba'].map((x, i) => w(`bedi(${x})`, i < 2 ? 'a été' : `forme ${x}`));
+    assert.equal(buildPlan(b, [], dec([['bedi', 'deux entrees', '']])).creates.length, 4);
+    const v = buildPlan([w('vukidi', 'rasé'), w('vukidi(wa)', 'rasé')], [], dec([['vukidi', 'deux entrees', 'vuka o bref couper']]));
+    assert.deepEqual(v.creates.map((e) => [e.homograph, e.toReview, e.note]), [[1, true, 'vuka o bref couper'], [2, true, 'vuka o bref couper']]);
 });

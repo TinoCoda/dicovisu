@@ -1,6 +1,7 @@
 // Migrate flat `words` into `entries` (entry -> senses), driven by Tino's decisions per group.
 //   node backend/scripts/migrateWordsToEntries.js            dry-run (read only; writes only planning/*.md|tsv reports)
 //   node backend/scripts/migrateWordsToEntries.js --apply    backup JSON, then write ONLY into `entries`
+//   --words=words_test --entries=entries_test                  run the same thing on test copies (default: words / entries)
 // Decisions: planning/decisions-groupes-final.tsv (key, decision, note).
 //   fusionner     one entry, ONE sense (primary word + everything kept in sense.merged)
 //   deux sens     one entry, one sense per word
@@ -27,9 +28,21 @@ const THREE_PLUS_PATH = path.join(PLANNING, 'groupes-3plus-a-regarder.tsv');
 const BACKUP_DIR = path.join(os.homedir(), 'backups/dicovisu');
 
 // Figures computed by hand from the decisions file (2026-12-11): the dry-run must reproduce them exactly.
-// 2430 words, 2340 distinct keys; +19 extra entries from "deux entrees" (13 pairs, meno +1, longa +2, bedi +3);
-// 32 words folded into a sense (28 "fusionner" pairs, plus the identical-gloss pairs of noka, mutu, meno and bedi).
-export const EXPECTED = { words: 2430, entries: 2359, senses: 2398 };
+// 2430 words, 2340 distinct keys; +18 extra entries from "deux entrees" (13 pairs, meno +1, longa +1, bedi +3);
+// 34 words folded into a sense: 28 "fusionner" pairs + noka (2 pairs) + mutu + meno + bedi + baluka (1 each).
+// 2430 - 34 = 2396 senses; 2340 + 18 = 2358 entries (Tino's final decisions, 2026-12-11).
+export const EXPECTED = { words: 2430, entries: 2358, senses: 2396 };
+
+// Final layouts decided by Tino for 3+ groups: how words are folded into senses (unit) and senses into entries (entry).
+const gl = (w) => normalizeKey(w.meaning || '');
+export const LAYOUTS = {
+    noka: { unit: (w) => gl(w) },                                       // 2 senses: pleuvoir, transpirer
+    baluka: { unit: (w) => (gl(w).startsWith('tourner') ? 'tourner' : gl(w)) }, // 2 senses: se retourner, tourner
+    longa: { entry: (w) => (gl(w) === 'assiette' ? 'nom' : 'verbe') },  // entries: verb (enseigner + eduquer), noun (assiette)
+};
+
+// Language code corrections decided by Tino (applied to the fused sense; the old code stays in sense.merged).
+export const LANGUAGE_FIXES = { nena: { G42: 'H131' } };
 
 // Groups flagged toReview although they have fewer than 3 words (decision note cannot be mapped onto the data).
 const EXTRA_REVIEW = {
@@ -131,16 +144,15 @@ const mergedRecord = (w) => {
 
 // Fuses several words into ONE sense. Returns { sense, primary, droppedLanguages }.
 // A note such as "G42 n'est pas correct ici, virer l'accent" removes the quoted language code and the tone marks.
-export function fuseWords(ws, note = '') {
+export function fuseWords(ws, note = '', langFix = {}) {
     const sorted = [...ws].sort(byAge);
     const primary = choosePrimary(sorted, note);
     const others = sorted.filter((w) => w !== primary);
-    const dropCodes = /pas correct|virer/i.test(note) ? uniq(note.match(/\b[A-Z]\d{1,3}[a-z]?\b/g) || []) : [];
     const noTone = /virer l.accent/i.test(note);
 
     const sense = wordToSense(primary);
     // primary languages first, then the others in order of appearance
-    sense.language = uniq([...(primary.language || []), ...others.flatMap((w) => w.language || [])]).filter((c) => !dropCodes.includes(c));
+    sense.language = uniq([...(primary.language || []), ...others.flatMap((w) => w.language || [])].map((c) => langFix[c] || c));//).filter((c) => !dropCodes.includes(c));
     sense.translations = uniq([...(primary.translations || []), ...others.flatMap((w) => w.translations || [])]);
     sense.example = mergeExamples(primary, others);
     const rel = new Map();
@@ -153,7 +165,7 @@ export function fuseWords(ws, note = '') {
     const toned = sense.tonalForm || (others.find((w) => hasTone(w.word)) || {}).word || '';
     sense.tonalForm = noTone ? '' : toned;
     sense.merged = sorted.map(mergedRecord);
-    return { sense, primary, droppedLanguages: dropCodes.filter((c) => sorted.some((w) => (w.language || []).includes(c))) };
+    return { sense, primary, droppedLanguages: Object.entries(langFix).filter(([c]) => sorted.some((w) => (w.language || []).includes(c))).map(([c, to]) => `${c} -> ${to}`) };
 }
 
 // ---- groups ----------------------------------------------------------------------------------------------
@@ -174,18 +186,40 @@ const variantsOf = (ws, headword, clean = (x) => x) => uniq(ws.map((w) => clean(
 
 // Entry level is clean: Kikongo tokens of headword and variants carry no accent/tone mark (French tokens keep theirs). The exact original spelling stays
 // in sense.tonalForm and sense.merged[].word. `changes` collects every headword that was modified.
-export function cleanEntryForms(entry, changes = [], kept = []) {
+export function cleanEntryForms(entry, changes = [], kept = [], simplifiedList = []) {
+    let simplified = false;
     const clean = (form, role) => {
         const r = stripKikongo(form);
+        if (r.simplified) simplified = true;
         if (r.french.length) kept.push({ key: entry.key, homograph: entry.homograph, form, role, kind: 'francais', tokens: r.french });
         if (r.doubtful.length) kept.push({ key: entry.key, homograph: entry.homograph, form, role, kind: 'douteux', tokens: r.doubtful });
         return r.text;
     };
+    const originKey = entry.key;
     const head = clean(entry.headword, 'headword');
     if (head !== entry.headword) changes.push({ key: entry.key, homograph: entry.homograph, from: entry.headword, to: head });
+    const before = entry.headword;
     entry.headword = head;
     entry.variants = uniq((entry.variants || []).map((v) => clean(v, 'variante'))).filter((v) => v !== head);
+    if (simplified) {
+        entry.key = normalizeKey(head); // the key follows the simplified headword
+        simplifiedList.push({ origin: originKey, key: entry.key, from: before, to: head });
+    }
     return entry;
+}
+
+export const LONG_VOWEL_NOTE = (spelling) => `Graphie d'origine : ${spelling} (voyelle longue = ton montant puis descendant sur une même voyelle)`;
+
+// For every sense whose original word had a doubled vowel: exact spelling in tonalForm + one fixed explanatory sentence in note.
+export function annotateLongVowels(entry, wordsById) {
+    for (const s of entry.senses) {
+        const originals = s.merged ? s.merged.map((m) => m.word) : [(wordsById.get(String(s.legacyWordId)) || {}).word].filter(Boolean);
+        const doubled = uniq(originals.filter((o) => stripKikongo(o, { simplify: false }).text !== stripKikongo(o).text));
+        if (!doubled.length) continue;
+        if (!s.tonalForm) s.tonalForm = doubled[0];
+        const sentences = doubled.map(LONG_VOWEL_NOTE).join(' ; ');
+        s.note = [s.note, sentences].filter(Boolean).join(' ; ');
+    }
 }
 
 function applyToneNotes(key, senses) {
@@ -205,12 +239,14 @@ export function planGroup(key, words, decision, note = '') {
     const ws = [...words].sort(byAge);
     const n = ws.length;
     const info = { key, decision, note, size: n, fused: [], dropped: [], reviewReason: '' };
-    const flag = n >= 3 ? `groupe de ${n} mots` : decision === 'plus tard' ? 'decision "plus tard"' : EXTRA_REVIEW[key] || '';
+    // Tino has ruled on the 3+ groups: only "plus tard" and groups with an unmappable note stay toReview.
+    const flag = decision === 'plus tard' ? 'decision "plus tard"' : EXTRA_REVIEW[key] || '';
     info.reviewReason = flag;
     const base = (extra) => ({ key, homograph: 1, note, toReview: !!flag, ...extra });
+    const layout = LAYOUTS[key] || {};
 
     if (decision === 'fusionner') {
-        const { sense, primary, droppedLanguages } = fuseWords(ws, note);
+        const { sense, primary, droppedLanguages } = fuseWords(ws, note, LANGUAGE_FIXES[key] || {});
         const headword = primary.word;
         info.fused.push({ primary: primary.word, words: ws.map((w) => w.word) });
         info.dropped = droppedLanguages;
@@ -218,28 +254,64 @@ export function planGroup(key, words, decision, note = '') {
         return { entries: [base({ headword, variants: variantsOf(ws, headword), senses: [sense] })], info };
     }
 
-    // deux sens / deux entrees / plus tard: 3+ words are first folded by identical gloss + languages
-    const units = n >= 3 ? identicalUnits(ws) : ws.map((w) => [w]);
+    // deux sens / deux entrees / plus tard: words are folded into units (explicit layout, else identical gloss + languages for 3+ words)
+    let units;
+    if (layout.unit) {
+        const map = new Map();
+        for (const w of ws) { const id = layout.unit(w); if (!map.has(id)) map.set(id, []); map.get(id).push(w); }
+        units = [...map.values()];
+    } else units = n >= 3 ? identicalUnits(ws) : ws.map((w) => [w]);
     const build = (unit) => {
-        if (unit.length === 1) return { sense: wordToSense(unit[0]), head: unit[0] };
+        if (unit.length === 1) return { sense: wordToSense(unit[0]), head: unit[0], unit };
         const f = fuseWords(unit, '');
         info.fused.push({ primary: f.primary.word, words: unit.map((w) => w.word) });
-        return { sense: f.sense, head: f.primary };
+        return { sense: f.sense, head: f.primary, unit };
     };
     const built = units.map(build);
     for (const b of built) applyToneNotes(key, [b.sense]);
 
     if (decision === 'deux entrees') {
-        const entries = built.map((b, i) => base({
-            homograph: i + 1,
-            headword: b.head.word,
-            variants: variantsOf(b.sense.merged ? units[i] : [b.head], b.head.word),
-            senses: [b.sense],
-        }));
+        // entries: one per unit, or per explicit layout.entry group (several senses in one entry)
+        let groups;
+        if (layout.entry) {
+            const map = new Map();
+            for (const b of built) { const id = layout.entry(b.unit[0]); if (!map.has(id)) map.set(id, []); map.get(id).push(b); }
+            groups = [...map.values()];
+        } else groups = built.map((b) => [b]);
+        const entries = groups.map((g, i) => {
+            const head = g[0].head;
+            return base({ homograph: i + 1, headword: head.word, variants: variantsOf(g.flatMap((b) => b.unit), head.word), senses: g.map((b) => b.sense) });
+        });
         return { entries, info };
     }
     const headword = ws[0].word; // oldest graphie
     return { entries: [base({ headword, variants: variantsOf(ws, headword), senses: built.map((b) => b.sense) })], info };
+}
+
+// After simplification (doubled vowels) two entries from different groups may share a key. They are NEVER merged:
+// they get distinct homographs (after those of the group that naturally owns the key) and toReview = true.
+function resolveCollisions(creates, existing) {
+    const byKey = new Map();
+    for (const e of creates) { if (!byKey.has(e.key)) byKey.set(e.key, []); byKey.get(e.key).push(e); }
+    const out = [];
+    for (const [key, list] of byKey) {
+        const origins = uniq(list.map((e) => e.__origin));
+        const maxExisting = Math.max(0, ...existing.filter((x) => x.key === key).map((x) => x.homograph || 1));
+        if (origins.length > 1 || (maxExisting && !list.some((e) => e.homograph > maxExisting))) {
+            const age = (o) => Math.min(...list.filter((e) => e.__origin === o).flatMap((e) => e.senses.map((s) => new Date(s.createdAt).getTime())));
+            const order = [...origins].sort((a, b) => (a === key ? -1 : b === key ? 1 : 0) || age(a) - age(b));
+            let next = maxExisting;
+            for (const o of order) {
+                for (const e of list.filter((x) => x.__origin === o).sort((a, b) => a.homograph - b.homograph)) { e.homograph = ++next; }
+            }
+            if (origins.length > 1) {
+                for (const e of list) e.toReview = true;
+                out.push({ key, entries: list.map((e) => ({ ref: entryRef(e.key, e.homograph), headword: e.headword, origin: e.__origin, glosses: e.senses.map((s) => s.meaning), languages: uniq(e.senses.flatMap((s) => s.language)), tonalForms: e.senses.map((s) => s.tonalForm).filter(Boolean) })) });
+            }
+        }
+    }
+    for (const e of creates) delete e.__origin;
+    return out;
 }
 
 // Whole plan. `decisions` = Map key -> {decision, note}. `existing` = entries already in the database.
@@ -259,6 +331,8 @@ export function buildPlan(words, existing = [], decisions = new Map()) {
     const creates = [];
     const headChanges = [];
     const headKept = [];
+    const simplifiedList = [];
+    const wordsById = new Map(words.map((w) => [String(w._id), w]));
     const appends = [];
     const conflicts = [];
     const groupInfos = [];
@@ -285,11 +359,14 @@ export function buildPlan(words, existing = [], decisions = new Map()) {
             if (!todo.length) continue;
             if (existingBy.get(`${key}#1`)) { appends.push({ key, homograph: 1, senses: todo.map(wordToSense) }); continue; }
             const headword = todo[0].word;
-            creates.push(cleanEntryForms({ key, homograph: 1, headword, variants: variantsOf(todo, headword), senses: todo.map(wordToSense), note: '', toReview: false }, headChanges, headKept));
+            creates.push(cleanEntryForms({ key, homograph: 1, headword, variants: variantsOf(todo, headword), senses: todo.map(wordToSense), note: '', toReview: false }, headChanges, headKept, simplifiedList));
+            annotateLongVowels(creates[creates.length - 1], wordsById);
+            creates[creates.length - 1].__origin = key;
             continue;
         }
         for (const entry of planned.entries) {
-            cleanEntryForms(entry, headChanges, headKept);
+            cleanEntryForms(entry, headChanges, headKept, simplifiedList);
+            annotateLongVowels(entry, wordsById);
             const ids = idsOfEntry(entry);
             const done = ids.filter((id) => covered.has(id));
             skipped += done.length;
@@ -300,10 +377,12 @@ export function buildPlan(words, existing = [], decisions = new Map()) {
                 conflicts.push({ key, reason: `entry ${entryRef(entry.key, entry.homograph)} already exists`, ids });
                 continue;
             }
+            entry.__origin = key;
             creates.push(entry);
         }
     }
-    return { creates, appends, conflicts, groupReport, groupInfos, headChanges, headKept, skipped, groupCount: groups.size };
+    const collisions = resolveCollisions(creates, existing);
+    return { creates, appends, conflicts, groupReport, groupInfos, headChanges, headKept, simplifiedList, collisions, skipped, groupCount: groups.size };
 }
 
 // ---- invariants -------------------------------------------------------------------------------------------
@@ -345,13 +424,13 @@ export function toTsv(report, cols = ['key', 'ids', 'graphies', 'langues', 'glos
 
 // Questions for Tino on the 3+ groups (hand written, numbered options).
 export const QUESTIONS = {
-    meno: "Question : meno (moi) et mêno (dents) sont-ils bien deux mots ? 1) Oui, deux entrées meno (moi) et meno#2 (dents), comme appliqué ; 2) Une seule entrée meno avec deux sens ; 3) Garder meno et Meno séparés (Meno = sujet isolé de la 1re personne, meno = pronom).",
-    mutu: "Question : Mùtú (H131,H16c) est-il un sens différent de mùtu/Mutu (tous « tête ») ? 1) Non : fusionner les trois en un sens (langues H131,H16c) ; 2) Oui, garder 2 sens comme appliqué ; 3) Séparer en entrées distinctes selon le ton (Mùtú / mùtu).",
-    noka: "Question : ta note dit 2 sens (o long = transpirer, o bref = pleuvoir) mais il y a 4 mots, et les deux « pleuvoir » n'ont pas les mêmes langues. 1) Garder 3 sens comme appliqué ; 2) Fusionner les 2 « pleuvoir » en un seul sens (langues H16,H131,H12,H16c), donc 2 sens ; 3) Deux entrées noka (o long, transpirer) et noka#2 (o bref, pleuvoir).",
-    longa: "Question : ta note dit nom (assiette) + verbe, mais le verbe a 2 mots (enseigner, Éduquer). 1) 3 entrées comme appliqué ; 2) 2 entrées : longa (verbe : enseigner + éduquer en 2 sens) et longa#2 (assiette) ; 3) 2 entrées avec enseigner et éduquer fusionnés en un seul sens.",
-    baluka: "Question : « Tourner (à gauche) » et « Tourner (à gauche, droite) » sont presque identiques. 1) 3 sens comme appliqué ; 2) Fusionner les deux « Tourner » en un sens (2 sens au total) ; 3) Fusionner les trois en un sens.",
-    tunga: "Question : tunga(phidi) tisser, Tunga coudre, tunga(ku) construire. 1) 3 sens dans une entrée, comme appliqué ; 2) Entrées distinctes pour tisser / coudre / construire ; 3) Regrouper coudre et construire en un sens « assembler ».",
-    bedi: "Question : bedi(wa), bedi(ka), bedi(tua), bedi(lua), bedi(ba) sont les formes du prétérite d'être (a été, avons été, ...). 1) 4 entrées homographes comme appliqué (bedi(wa) et bedi(ka), même glose « a été », fusionnés en un sens) ; 2) Une entrée bedi à 5 sens (wa et ka séparés) ; 3) Une entrée bedi, un seul sens, les 5 formes en variantes ; 4) Autre regroupement (à préciser).",
+    meno: "Décidé par Tino : 2 entrées, meno (moi, meno + Meno fusionnés) et meno#2 (dents, graphie mêno).",
+    mutu: "Décidé par Tino : garder 2 sens (Mùtú en H131,H16c ; mùtu + Mutu fusionnés).",
+    noka: "Décidé par Tino : fusionner les deux « pleuvoir » ; 2 sens (pleuvoir, transpirer), avec note de ton (o bref / o long).",
+    longa: "Décidé par Tino : 2 entrées, longa (verbe : enseigner + éduquer, 2 sens) et longa#2 (assiette, le nom).",
+    baluka: "Décidé par Tino : fusionner les deux « Tourner » ; 2 sens (se retourner, tourner).",
+    tunga: "Décidé par Tino : garder 3 sens (tisser, coudre, construire).",
+    bedi: "Décidé par Tino : garder 4 entrées (bedi(wa) + bedi(ka) fusionnés car même glose « a été », puis tua, lua, ba).",
 };
 
 export function threePlusRows(plan, words, decisions) {
@@ -391,7 +470,8 @@ export function buildReport(plan, words, check, existingCount = 0) {
     L.push(`| entrées à créer | ${entries.length} |`, `| sens à créer | ${senses} |`);
     L.push(`| sens issus d'une fusion | ${fusedSenses.length} (${merged} mots repliés dans sense.merged) |`);
     L.push(`| entrées homographes (homograph > 1) | ${homographs.length}, sur ${homographKeys.length} clés |`);
-    L.push(`| headwords modifiés (accents/tons retirés des jetons kikongo) | ${plan.headChanges.length} |`);
+    L.push(`| headwords modifiés (accents, tons, voyelles doublées, minuscules) | ${plan.headChanges.length} |`);
+    L.push(`| entrées dont une voyelle doublée a été simplifiée | ${plan.simplifiedList.length} |`, `| collisions de clés après simplification | ${plan.collisions.length} |`);
     L.push(`| entrées toReview | ${review.length} |`, `| entrées à étendre (append) | ${plan.appends.length} |`, `| conflits | ${plan.conflicts.length} |`, '');
     L.push('## Compte attendu (chiffres calculés à la main avant le dry-run)', '', '| Mesure | Attendu | Obtenu | |', '|---|---|---|---|');
     L.push(exp('mots', words.length, EXPECTED.words), exp('entrées', entries.length + existingCount, EXPECTED.entries), exp('sens', senses, EXPECTED.senses), '');
@@ -406,15 +486,26 @@ export function buildReport(plan, words, check, existingCount = 0) {
     L.push('');
     const dropped = plan.groupInfos.filter((g) => g.dropped && g.dropped.length);
     if (dropped.length) {
-        L.push('## Codes de langue retirés par note de Tino', '');
-        for (const g of dropped) L.push(`- ${g.key}: ${g.dropped.join(', ')} retiré du sens fusionné (reste dans sense.merged), accent retiré ("${g.note}")`);
+        L.push('## Codes de langue corrigés par Tino', '');
+        for (const g of dropped) L.push(`- ${g.key}: ${g.dropped.join(', ')} remplacé dans le sens fusionné (l'ancien code reste dans sense.merged), accent retiré ("${g.note}")`);
         L.push('');
     }
     L.push('## Homographes (décision « deux entrees »)', '', '| entrée | headword | sens |', '|---|---|---|');
     for (const e of entries.filter((x) => x.homograph > 1 || entries.some((y) => y.key === x.key && y.homograph > 1))) L.push(`| ${entryRef(e.key, e.homograph)} | ${e.headword} | ${e.senses.map((s) => s.meaning).join(' + ')} |`);
     L.push('');
-    L.push('## Headwords sans accent ni ton', '', `${plan.headChanges.length} headword(s) modifié(s); les variantes sont nettoyées de la même façon. La graphie exacte reste dans sense.tonalForm et sense.merged[].word.`, '');
-    for (const c of plan.headChanges) L.push(`- ${entryRef(c.key, c.homograph)} : ${c.from} -> ${c.to}`);
+    const caseOnly = plan.headChanges.filter((c) => c.from.toLowerCase() === c.to);
+    const real = plan.headChanges.filter((c) => c.from.toLowerCase() !== c.to);
+    L.push('## Headwords sans accent ni ton, en minuscules', '', `${plan.headChanges.length} headword(s) modifié(s) dont ${caseOnly.length} par la seule mise en minuscules ; ${real.length} avec accent, ton ou voyelle doublée retiré (liste ci-dessous). Les variantes sont nettoyées de la même façon. La graphie exacte reste dans sense.tonalForm et sense.merged[].word.`, '');
+    for (const c of real) L.push(`- ${entryRef(c.key, c.homograph)} : ${c.from} -> ${c.to}`);
+    L.push('', '## Voyelles doublées simplifiées (mots kikongo)', '', `${plan.simplifiedList.length} entrée(s). La graphie d'origine est dans sense.tonalForm, avec la phrase fixe dans sense.note. La clé suit le headword simplifié.`, '');
+    for (const c of plan.simplifiedList) L.push(`- ${c.from} -> ${c.to} (clé ${c.origin} -> ${c.key})`);
+    L.push('', '## Collisions de clés après simplification (à décider par Tino, aucune fusion faite)', '');
+    if (!plan.collisions.length) L.push('Aucune.');
+    for (const c of plan.collisions) {
+        L.push(`### ${c.key}`, '');
+        for (const e of [...c.entries].sort((x, y) => x.ref.localeCompare(y.ref))) L.push(`- ${e.ref} « ${e.headword} » (groupe d'origine : ${e.origin}) : ${e.glosses.join(' + ')} [${e.languages.join(', ')}]${e.tonalForms.length ? ' ; graphie : ' + e.tonalForms.join(', ') : ''}`);
+        L.push('');
+    }
     const fr = plan.headKept.filter((k) => k.kind === 'francais'), dbt = plan.headKept.filter((k) => k.kind === 'douteux');
     L.push('', '## Jetons français conservés (accents gardés dans headword/variants)', '', 'Règle: l\'absence d\'accent ne vaut que pour les mots kikongo; liste explicite dans `backend/utils/frenchTokens.js`.', '');
     if (!fr.length) L.push('Aucun.'); else for (const k of fr) L.push(`- ${entryRef(k.key, k.homograph)} (${k.role}) : ${k.form} [${k.tokens.join(', ')}]`);
@@ -426,7 +517,7 @@ export function buildReport(plan, words, check, existingCount = 0) {
     if (!left.length) L.push('Aucun.'); else for (const [e, f, c] of left) L.push(`- ${entryRef(e.key, e.homograph)} : ${f} (${c.join(' ')})`);
     L.push('', '## Entrées toReview', '');
     for (const e of review) L.push(`- ${entryRef(e.key, e.homograph)} (${e.headword})`);
-    L.push('', 'Détails des groupes de 3+ mots et questions numérotées: `planning/groupes-3plus-a-regarder.tsv`.');
+    L.push('', 'Groupes de 3+ mots et décisions finales de Tino: `planning/groupes-3plus-a-regarder.tsv`.');
     for (const [k, why] of Object.entries(EXTRA_REVIEW)) L.push(`Hors 3+ : ${k} - ${why}`);
     L.push('');
     if (plan.conflicts.length) { L.push('## Conflits', ''); for (const c of plan.conflicts) L.push(`- ${c.key}: ${c.reason}`); L.push(''); }
@@ -443,24 +534,28 @@ function readMongoUri() {
 
 async function main() {
     const apply = process.argv.includes('--apply');
+    const opt = (name, def) => (process.argv.find((a) => a.startsWith(`--${name}=`)) || '').split('=')[1] || def;
+    const WORDS = opt('words', 'words');
+    const ENTRIES = opt('entries', 'entries');
+    if (ENTRIES === WORDS || ENTRIES === 'words' || /^words/.test(ENTRIES)) throw new Error('refusing to write into a words collection');
     const decisions = parseDecisions(fs.readFileSync(DECISIONS_PATH, 'utf8'));
     await mongoose.connect(readMongoUri());
     const db = mongoose.connection.db;
     try {
-        const words = await db.collection('words').find({}).toArray();
-        const existing = await db.collection('entries').find({}).toArray();
+        const words = await db.collection(WORDS).find({}).toArray();
+        const existing = await db.collection(ENTRIES).find({}).toArray();
         const plan = buildPlan(words, existing, decisions);
         const finalEntries = [...existing, ...plan.creates];
         const check = checkInvariants(words, finalEntries);
         const newSenses = plan.creates.reduce((n, e) => n + e.senses.length, 0);
-        console.log(`mode: ${apply ? 'APPLY' : 'dry-run'}`);
+        console.log(`mode: ${apply ? 'APPLY' : 'dry-run'} | source: ${WORDS} -> target: ${ENTRIES}`);
         console.log(`words: ${words.length} | existing entries: ${existing.length} | decisions: ${decisions.size}`);
         console.log(`entries to create: ${plan.creates.length} | entries to extend: ${plan.appends.length} | senses to write: ${newSenses} | already migrated words: ${plan.skipped} | conflicts: ${plan.conflicts.length}`);
         console.log(`expected entries/senses: ${EXPECTED.entries}/${EXPECTED.senses} | got ${finalEntries.length}/${finalEntries.reduce((n, e) => n + e.senses.length, 0)}`);
         console.log(`invariants: ${check.ok ? 'OK' : 'FAILED'}${check.errors.map((e) => '\n  ' + e).join('')}`);
 
-        fs.writeFileSync(REPORT_PATH, buildReport(plan, words, check, existing.length), 'utf8');
-        fs.writeFileSync(THREE_PLUS_PATH, toTsv(threePlusRows(plan, words, decisions), ['key', 'mots', 'decision_tino', 'applique', 'question']), 'utf8');
+        if (!apply && WORDS === 'words' && ENTRIES === 'entries') fs.writeFileSync(REPORT_PATH, buildReport(plan, words, check, existing.length), 'utf8');
+        if (!apply && WORDS === 'words' && ENTRIES === 'entries') fs.writeFileSync(THREE_PLUS_PATH, toTsv(threePlusRows(plan, words, decisions), ['key', 'mots', 'decision_tino', 'applique', 'question']), 'utf8');
         console.log('reports written: planning/rapport-dry-run-decisions.md, planning/groupes-3plus-a-regarder.tsv');
 
         const expectedOk = finalEntries.length === EXPECTED.entries && finalEntries.reduce((n, e) => n + e.senses.length, 0) === EXPECTED.senses && words.length === EXPECTED.words;
@@ -469,12 +564,12 @@ async function main() {
 
         fs.mkdirSync(BACKUP_DIR, { recursive: true });
         const stamp = new Date().toISOString().replace(/[:.]/g, '-');
-        const backupFile = path.join(BACKUP_DIR, `words-entries-before-migration-${stamp}.json`);
+        const backupFile = path.join(BACKUP_DIR, `${WORDS}-${ENTRIES}-before-migration-${stamp}.json`);
         fs.writeFileSync(backupFile, JSON.stringify({ words, entries: existing }), 'utf8');
         console.log(`backup: ${backupFile}`);
 
         const now = new Date();
-        const entries = db.collection('entries');
+        const entries = db.collection(ENTRIES);
         // key alone is no longer unique: replace the old index by the compound (key, homograph)
         const idx = await entries.indexes().catch(() => []);
         if (idx.some((i) => i.name === 'key_1')) await entries.dropIndex('key_1');

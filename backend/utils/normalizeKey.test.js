@@ -44,18 +44,31 @@ import { stripKikongo } from './normalizeKey.js';
 
 test('stripKikongo strips Kikongo tokens, keeps French ones token by token', () => {
     assert.equal(stripKikongo('mêno').text, 'meno');
-    assert.equal(stripKikongo('Mbele maçon').text, 'Mbele maçon');
+    assert.equal(stripKikongo('Mbele maçon').text, 'mbele maçon');
     assert.equal(stripKikongo('Bière').text, 'Bière');
     assert.equal(stripKikongo('Bientôt kisa').text, 'Bientôt kisa');
     assert.equal(stripKikongo('yena télé(ku)').text, 'yena télé(ku)');
     assert.equal(stripKikongo('lönga(ku) télé').text, 'longa(ku) télé');
     assert.deepEqual(stripKikongo('Mbele maçon').french, ['maçon']);
-    assert.equal(stripKikongo('Mbó').text, 'Mbo');
+    assert.equal(stripKikongo('Mbó').text, 'mbo');
 });
 
-test('doubtful tokens are left untouched and reported', () => {
-    const r = stripKikongo('Duté');
-    assert.equal(r.text, 'Duté');
-    assert.deepEqual(r.doubtful, ['Duté']);
-    assert.equal(stripKikongo('Chá').text, 'Chá');
+test('Duté is French (kept); Chá and kamêla are Kikongo (accent removed)', () => {
+    assert.equal(stripKikongo('Duté').text, 'Duté');
+    assert.deepEqual(stripKikongo('Duté').french, ['Duté']);
+    assert.equal(stripKikongo('Chá').text, 'cha');
+    assert.equal(stripKikongo('kamêla kuango').text, 'kamela kuango');
+});
+
+test('doubled vowels are simplified in Kikongo tokens only, after tone removal', () => {
+    assert.equal(stripKikongo('bòòma').text, 'boma');
+    assert.equal(stripKikongo('mèèno').text, 'meno');
+    assert.equal(stripKikongo('nkotulu libuumbë').text, 'nkotulu libumbe');
+    assert.equal(stripKikongo('Baa').text, 'ba');
+    assert.equal(stripKikongo('kiindi(wa)').text, 'kindi(wa)');
+    assert.equal(stripKikongo('bòòma').simplified, true);
+    assert.equal(stripKikongo('boma').simplified, false);
+    assert.equal(stripKikongo('boma', { simplify: false }).text, 'boma');
+    assert.equal(stripKikongo('Mbongo(ô)').text, 'mbongo(o)', 'Kikongo tokens are lowercased');
+    assert.equal(stripKikongo('Duté kisa').text, 'Duté kisa', 'French token keeps case');
 });

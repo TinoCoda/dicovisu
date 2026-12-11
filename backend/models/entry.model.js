@@ -62,5 +62,6 @@ const entrySchema = new mongoose.Schema({
 // (key, homograph) is the identity of an entry; key alone is no longer unique.
 entrySchema.index({ key: 1, homograph: 1 }, { unique: true });
 
-const Entry = mongoose.model("Entry", entrySchema);
+// ENTRIES_COLLECTION lets a test server run against a copy (e.g. entries_test); default collection is "entries".
+const Entry = mongoose.model("Entry", entrySchema, process.env.ENTRIES_COLLECTION || undefined);
 export default Entry;

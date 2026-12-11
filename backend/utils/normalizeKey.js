@@ -20,16 +20,24 @@ export function stripDiacritics(text) {
     return text.normalize('NFD').replace(/[̀-ͯ]/g, '').normalize('NFC');
 }
 
-// Token by token: strips Kikongo tokens only. French tokens (frenchTokens.js) and doubtful ones are left as they are.
-// Returns { text, french: [tokens kept], doubtful: [tokens kept] }.
-export function stripKikongo(text) {
+// Doubled vowels (aa, ee, ii, oo, uu, any case) of a Kikongo token are written with a single vowel in entries.
+export const simplifyVowels = (text) => String(text ?? '').replace(/([aeiou])\1+/gi, '$1');
+
+// Token by token: strips tones and simplifies doubled vowels in Kikongo tokens only. French tokens
+// (frenchTokens.js) and doubtful ones are left as they are (case included). Kikongo tokens are lowercased.
+// Returns { text, french, doubtful, simplified } (simplified = a doubled vowel was reduced).
+export function stripKikongo(text, { simplify = true, lower = true } = {}) {
     const french = [], doubtful = [];
+    let simplified = false;
     const out = String(text ?? '').replace(/[\p{L}\p{M}]+(?:['’][\p{L}\p{M}]+)*/gu, (tok) => {
         if (isFrenchToken(tok)) { french.push(tok); return tok; }
         if (isDoubtfulToken(tok)) { doubtful.push(tok); return tok; }
-        return stripDiacritics(tok);
+        const bare = stripDiacritics(tok);
+        const one = simplify ? simplifyVowels(bare) : bare;
+        if (one !== bare) simplified = true;
+        return lower ? one.toLowerCase() : one;
     });
-    return { text: out, french, doubtful };
+    return { text: out, french, doubtful, simplified };
 }
 
 // Characters still outside ASCII after stripping (to be reported, never silently transformed).
