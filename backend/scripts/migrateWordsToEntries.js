@@ -15,7 +15,7 @@ import os from 'os';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import mongoose from 'mongoose';
-import { normalizeKey, entryRef } from '../utils/normalizeKey.js';
+import { normalizeKey, entryRef, stripDiacritics, nonAsciiLeft } from '../utils/normalizeKey.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ENV_FALLBACK = path.join(os.homedir(), 'OneDrive/Documents/Javascript/visual-dico/.env');
@@ -42,7 +42,7 @@ const TONE_NOTES = {
 };
 
 const hasTone = (s) => /[̀-ͯ]/.test((s || '').normalize('NFD'));
-const stripTone = (s) => (s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').normalize('NFC');
+const stripTone = stripDiacritics;
 const createdOf = (w) => (w.createdAt ? new Date(w.createdAt).getTime() : w._id.getTimestamp().getTime());
 const byAge = (a, b) => createdOf(a) - createdOf(b) || String(a._id).localeCompare(String(b._id));
 const squash = (s) => String(s || '').trim().replace(/\s+/g, ' ').toLowerCase();
@@ -171,6 +171,16 @@ export function identicalUnits(ws) {
 
 const variantsOf = (ws, headword, clean = (x) => x) => uniq(ws.map((w) => clean(w.word))).filter((v) => v !== headword);
 
+// Entry level is clean: headword and variants carry no accent/tone mark. The exact original spelling stays
+// in sense.tonalForm and sense.merged[].word. `changes` collects every headword that was modified.
+export function cleanEntryForms(entry, changes = []) {
+    const head = stripDiacritics(entry.headword);
+    if (head !== entry.headword) changes.push({ key: entry.key, homograph: entry.homograph, from: entry.headword, to: head });
+    entry.headword = head;
+    entry.variants = uniq((entry.variants || []).map(stripDiacritics)).filter((v) => v !== head);
+    return entry;
+}
+
 function applyToneNotes(key, senses) {
     const t = TONE_NOTES[key];
     if (!t) return;
@@ -194,12 +204,11 @@ export function planGroup(key, words, decision, note = '') {
 
     if (decision === 'fusionner') {
         const { sense, primary, droppedLanguages } = fuseWords(ws, note);
-        const clean = /virer l.accent/i.test(note) ? stripTone : (x) => x;
-        const headword = clean(primary.word);
+        const headword = primary.word;
         info.fused.push({ primary: primary.word, words: ws.map((w) => w.word) });
         info.dropped = droppedLanguages;
         if (ws.length === 1) delete sense.merged;
-        return { entries: [base({ headword, variants: variantsOf(ws, headword, clean), senses: [sense] })], info };
+        return { entries: [base({ headword, variants: variantsOf(ws, headword), senses: [sense] })], info };
     }
 
     // deux sens / deux entrees / plus tard: 3+ words are first folded by identical gloss + languages
@@ -241,6 +250,7 @@ export function buildPlan(words, existing = [], decisions = new Map()) {
     }
 
     const creates = [];
+    const headChanges = [];
     const appends = [];
     const conflicts = [];
     const groupInfos = [];
@@ -267,10 +277,11 @@ export function buildPlan(words, existing = [], decisions = new Map()) {
             if (!todo.length) continue;
             if (existingBy.get(`${key}#1`)) { appends.push({ key, homograph: 1, senses: todo.map(wordToSense) }); continue; }
             const headword = todo[0].word;
-            creates.push({ key, homograph: 1, headword, variants: variantsOf(todo, headword), senses: todo.map(wordToSense), note: '', toReview: false });
+            creates.push(cleanEntryForms({ key, homograph: 1, headword, variants: variantsOf(todo, headword), senses: todo.map(wordToSense), note: '', toReview: false }, headChanges));
             continue;
         }
         for (const entry of planned.entries) {
+            cleanEntryForms(entry, headChanges);
             const ids = idsOfEntry(entry);
             const done = ids.filter((id) => covered.has(id));
             skipped += done.length;
@@ -284,7 +295,7 @@ export function buildPlan(words, existing = [], decisions = new Map()) {
             creates.push(entry);
         }
     }
-    return { creates, appends, conflicts, groupReport, groupInfos, skipped, groupCount: groups.size };
+    return { creates, appends, conflicts, groupReport, groupInfos, headChanges, skipped, groupCount: groups.size };
 }
 
 // ---- invariants -------------------------------------------------------------------------------------------
@@ -372,6 +383,7 @@ export function buildReport(plan, words, check, existingCount = 0) {
     L.push(`| entrées à créer | ${entries.length} |`, `| sens à créer | ${senses} |`);
     L.push(`| sens issus d'une fusion | ${fusedSenses.length} (${merged} mots repliés dans sense.merged) |`);
     L.push(`| entrées homographes (homograph > 1) | ${homographs.length}, sur ${homographKeys.length} clés |`);
+    L.push(`| headwords modifiés (accents/tons retirés) | ${plan.headChanges.length} |`);
     L.push(`| entrées toReview | ${review.length} |`, `| entrées à étendre (append) | ${plan.appends.length} |`, `| conflits | ${plan.conflicts.length} |`, '');
     L.push('## Compte attendu (chiffres calculés à la main avant le dry-run)', '', '| Mesure | Attendu | Obtenu | |', '|---|---|---|---|');
     L.push(exp('mots', words.length, EXPECTED.words), exp('entrées', entries.length + existingCount, EXPECTED.entries), exp('sens', senses, EXPECTED.senses), '');
@@ -393,7 +405,12 @@ export function buildReport(plan, words, check, existingCount = 0) {
     L.push('## Homographes (décision « deux entrees »)', '', '| entrée | headword | sens |', '|---|---|---|');
     for (const e of entries.filter((x) => x.homograph > 1 || entries.some((y) => y.key === x.key && y.homograph > 1))) L.push(`| ${entryRef(e.key, e.homograph)} | ${e.headword} | ${e.senses.map((s) => s.meaning).join(' + ')} |`);
     L.push('');
-    L.push('## Entrées toReview', '');
+    L.push('## Headwords sans accent ni ton', '', `${plan.headChanges.length} headword(s) modifié(s); les variantes sont nettoyées de la même façon. La graphie exacte reste dans sense.tonalForm et sense.merged[].word.`, '');
+    for (const c of plan.headChanges) L.push(`- ${entryRef(c.key, c.homograph)} : ${c.from} -> ${c.to}`);
+    const left = entries.flatMap((e) => [e.headword, ...e.variants].map((f) => [e, f, nonAsciiLeft(f)])).filter(([, , c]) => c.length);
+    L.push('', '## Caractères non-ASCII restants dans headword/variants (non transformés)', '');
+    if (!left.length) L.push('Aucun.'); else for (const [e, f, c] of left) L.push(`- ${entryRef(e.key, e.homograph)} : ${f} (${c.join(' ')})`);
+    L.push('', '## Entrées toReview', '');
     for (const e of review) L.push(`- ${entryRef(e.key, e.homograph)} (${e.headword})`);
     L.push('', 'Détails des groupes de 3+ mots et questions numérotées: `planning/groupes-3plus-a-regarder.tsv`.');
     for (const [k, why] of Object.entries(EXTRA_REVIEW)) L.push(`Hors 3+ : ${k} - ${why}`);

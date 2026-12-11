@@ -95,7 +95,8 @@ test('deux entrees with identical (gloss, languages) in a 3-word group: folded, 
     const es = only(p, 'meno');
     assert.equal(es.length, 2);
     assert.equal(es[0].senses[0].merged.length, 2);
-    assert.equal(es[1].headword, 'mêno');
+    assert.equal(es[1].headword, 'meno');
+    assert.equal(es[1].senses[0].tonalForm, 'mêno');
     assert.ok(es.every((e) => e.toReview));
     assert.equal(checkInvariants([a, b, c], p.creates).ok, true);
 });
@@ -163,4 +164,20 @@ test('partially migrated entry is a conflict, never silently extended', () => {
     const p = buildPlan([a, b], first.creates, d);
     assert.equal(p.conflicts.length, 1);
     assert.equal(p.creates.length, 0);
+});
+
+test('entry headword and variants carry no accent; exact spelling goes to tonalForm / merged', () => {
+    const ws = [w('meno', 'moi'), w('mêno', 'dents'), w('Meno', 'Moi'), w('Mùtú', 'Tête', ['H131', 'H16c']), w('mùtu', 'tête'), w('Mutu', 'Tête'), w('kìkoba', 'lèvre'), w('Kikoba', 'Lèvre'), w('lönga(ku)', 'enseigner')];
+    const p = buildPlan(ws, [], dec([['meno', 'deux entrees', ''], ['mutu', 'deux sens', ''], ['kikoba', 'fusionner', '']]));
+    for (const e of p.creates) assert.ok(![e.headword, ...e.variants].some((f) => /[̀-ͯ]/.test(f.normalize('NFD'))), `${e.key}: ${e.headword}`);
+    const meno = only(p, 'meno');
+    assert.deepEqual(meno.map((e) => [e.homograph, e.headword, e.senses[0].meaning, e.senses[0].tonalForm]), [[1, 'meno', 'moi', ''], [2, 'meno', 'dents', 'mêno']]);
+    assert.equal(only(p, 'mutu')[0].headword, 'Mutu');
+    assert.ok(only(p, 'mutu')[0].senses.some((s) => s.tonalForm === 'Mùtú'));
+    const kik = only(p, 'kikoba')[0];
+    assert.ok(kik.senses[0].merged.some((m) => m.word === 'kìkoba'), 'original spelling kept in merged');
+    assert.equal(only(p, 'longa')[0].headword, 'longa(ku)');
+    assert.equal(only(p, 'longa')[0].senses[0].tonalForm, 'lönga(ku)');
+    assert.ok(p.headChanges.some((c) => c.from === 'mêno' && c.to === 'meno'));
+    assert.equal(checkInvariants(ws, p.creates).ok, true);
 });

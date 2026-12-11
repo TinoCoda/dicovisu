@@ -19,7 +19,7 @@ test('same key groups words, oldest is headword, no sense merging', () => {
     assert.equal(p.creates.length, 1);
     const e = p.creates[0];
     assert.equal(e.headword, 'Moyo');
-    assert.deepEqual(e.variants.sort(), ['mòyó', 'moyo'].sort());
+    assert.deepEqual(e.variants.sort(), ['moyo'].sort()); // entry level has no tone marks
     assert.equal(e.senses.length, 3);
     assert.equal(e.senses.find((s) => s.legacyWordId === b._id).tonalForm, 'mòyó');
     assert.equal(p.groupReport[0].same_meaning, 'non');
