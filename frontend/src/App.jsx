@@ -18,6 +18,7 @@ const AddEntryPage = lazy(() => import('./pages/AddEntryPage'))
 const EditEntryPage = lazy(() => import('./pages/EditEntryPage'))
 const EntryStatisticsPage = lazy(() => import('./pages/EntryStatisticsPage'))
 const ImportEntriesJson = lazy(() => import('./pages/ImportEntriesJson'))
+const GrammarPage = lazy(() => import('./pages/GrammarPage'))
 // Old flat words screens, kept under /legacy/* while /api/words still exists
 const AddNewEntry = lazy(() => import('./pages/AddNewEntry'))
 const AddNewLANG = lazy(() => import('./pages/AddNewLANG'))
@@ -70,6 +71,7 @@ function App() {
             <Route path='/edit-entry/:id' element={<EditEntryPage/>} />
             <Route path='/bulk-import' element={<ImportEntriesJson/>} />
             <Route path='/statistics' element={<EntryStatisticsPage/>} />
+            <Route path='/grammar' element={<GrammarPage/>} />
             <Route path='/languages' element={<AddNewLANG/>} />
             <Route path='/users' element={<ManageUsers/>} />
             {/* Old flat words screens */}

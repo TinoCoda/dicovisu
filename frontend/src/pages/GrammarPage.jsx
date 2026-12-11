@@ -1,0 +1,91 @@
+import {
+  Container, VStack, Heading, Text, Box, Table, Thead, Tbody, Tr, Th, Td, TableContainer, Badge, List, ListItem, Button,
+} from '@chakra-ui/react';
+import { useNavigate } from 'react-router-dom';
+
+// Static grammar notes. The wording follows the dictionary author's explanations, checked against Bentley (1887, San Salvador
+// Kikongo): his equivalents are given for comparison only and may differ from H131.
+const TENSES = [
+  { name: 'Infinitif', form: 'tunga(ku)', sense: 'Le verbe sans temps ni personne : la forme de dictionnaire.', bentley: 'simple verb' },
+  {
+    name: 'Parfait', form: 'tungidi',
+    sense: 'L’action est finie et le résultat est là maintenant : « je viens de finir de construire ». Les locuteurs le ressentent souvent comme un présent ou un passé récent.',
+    bentley: 'Present Perfect (Ngijidi : « je suis venu »)',
+  },
+  {
+    name: 'Plus-que-parfait', form: 'na tungidi (je), wa tungidi (tu, il, elle)',
+    sense: 'Le parfait placé dans le passé : l’action était finie à un moment du passé (« j’avais construit », « il y a 3 mois »).',
+    bentley: 'Past Perfect (Yasumbidi : « j’avais acheté »)',
+  },
+  {
+    name: 'Prétérit (passé narratif)', form: 'nayisa (je), wayisa (tu, il, elle), wa tunga',
+    sense: 'Sert à raconter des actions qui se succèdent dans le passé : « il construisit, puis couvrit le toit… ». Le verbe reste nu, sans -idi.',
+    bentley: 'Past Indefinite et Narrative tense (Yayiza, Wayiza)',
+  },
+  {
+    name: 'Imparfait', form: 'na ba zingilanga',
+    sense: 'Pour les habitudes ou les situations qui se répètent dans le passé : « je restais », « j’avais l’habitude de rester ». Construction : sujet + a + ba (être) + verbe + -anga.',
+    bentley: 'Past Indefinite Continuous (Yayizanga : « je venais »)',
+  },
+];
+
+const GLOSSARY = [
+  ['Infinitif', 'la forme du verbe qui sert de titre dans le dictionnaire.'],
+  ['Parfait', 'action terminée dont on regarde le résultat présent.'],
+  ['Plus-que-parfait', 'le parfait, mais dans le passé (l’action était déjà finie à ce moment-là).'],
+  ['Prétérit', 'le passé du récit : des faits terminés qui se suivent.'],
+  ['Imparfait', 'le passé qui dure ou qui se répète : habitudes, états.'],
+];
+
+export default function GrammarPage() {
+  const navigate = useNavigate();
+  return (
+    <Container maxW="container.lg" py={8}>
+      <VStack spacing={6} align="stretch">
+        <Box textAlign="center">
+          <Heading fontFamily="heading" fontStyle="italic" fontWeight="500">Coin grammaire</Heading>
+          <Text color="text-muted" mt={1}>Les temps du verbe, avec des exemples en H131</Text>
+        </Box>
+
+        <TableContainer bg="bg-surface" border="1px solid" borderColor="border-default" borderRadius="lg">
+          <Table size="sm" variant="simple">
+            <Thead>
+              <Tr><Th>Temps</Th><Th>Forme</Th><Th>Ce que ça dit</Th><Th>Chez Bentley</Th></Tr>
+            </Thead>
+            <Tbody>
+              {TENSES.map((t) => (
+                <Tr key={t.name}>
+                  <Td fontWeight="600" whiteSpace="normal">{t.name}</Td>
+                  <Td fontStyle="italic" whiteSpace="normal">{t.form}</Td>
+                  <Td whiteSpace="normal">{t.sense}</Td>
+                  <Td color="text-muted" whiteSpace="normal">{t.bentley}</Td>
+                </Tr>
+              ))}
+            </Tbody>
+          </Table>
+        </TableContainer>
+
+        <Box bg="bg-surface" border="1px solid" borderColor="border-default" borderRadius="lg" p={5}>
+          <Heading size="sm" mb={2}>Les personnes</Heading>
+          <List spacing={1}>
+            <ListItem><b>na</b> = je &nbsp;·&nbsp; <b>wa</b> = tu, il, elle &nbsp;·&nbsp; <b>ba</b> = ils (observé dans le dictionnaire)</ListItem>
+            <ListItem>Le dictionnaire cite souvent la forme en <i>wa</i> (« il/elle a… ») : c’est la même forme que <i>na</i>, à une autre personne.</ListItem>
+          </List>
+        </Box>
+
+        <Box bg="bg-surface" border="1px solid" borderColor="border-default" borderRadius="lg" p={5}>
+          <Heading size="sm" mb={2}>Mots utilisés ici</Heading>
+          <List spacing={1}>
+            {GLOSSARY.map(([w, d]) => (<ListItem key={w}><Badge mr={2}>{w}</Badge>{d}</ListItem>))}
+          </List>
+        </Box>
+
+        <Text fontSize="sm" color="text-muted">
+          Cette page est en cours de rédaction. Les équivalents de Bentley (1887) décrivent le kikongo de San Salvador : ils servent de comparaison
+          et peuvent différer du H131. Les liens entre un verbe et ses formes passées, dans les fiches, portent les mêmes noms.
+        </Text>
+        <Button alignSelf="center" variant="outline" onClick={() => navigate('/')}>Retour à la recherche</Button>
+      </VStack>
+    </Container>
+  );
+}

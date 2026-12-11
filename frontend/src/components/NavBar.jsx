@@ -9,6 +9,7 @@ import { IoMdLogOut } from "react-icons/io";
 import { IoMdLogIn } from "react-icons/io";
 import { MdUploadFile, MdManageAccounts } from "react-icons/md";
 import { IoStatsChart } from "react-icons/io5";
+import { MdMenuBook } from "react-icons/md";
 import { useAuthStore } from '../store/authStore';
 import { isSuperAdmin } from '../utils/roles';
 import DikengaMark from './DikengaMark';
@@ -92,6 +93,9 @@ const Navbar = () => {
                 <NavIconButton label="Manage users" colorScheme="purple" icon={<MdManageAccounts />} />
               </Link>
             )}
+            <Link to={"/grammar"}>
+              <NavIconButton label="Coin grammaire" colorScheme="orange" icon={<MdMenuBook />} />
+            </Link>
             {isAuthenticated && (
               <Link to={"/statistics"}>
                 <NavIconButton label="Dictionary statistics" colorScheme="indigo" icon={<IoStatsChart />} />
