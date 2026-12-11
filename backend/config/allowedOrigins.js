@@ -13,3 +13,8 @@ export const allowedOrigins = [
     'http://raspserver-local.local:5001',
     'http://192.168.200.30:5001',
 ]
+
+// Extra origins from the environment (comma separated), e.g. a private preview host. Not stored in git.
+if (process.env.EXTRA_ORIGINS) {
+    allowedOrigins.push(...process.env.EXTRA_ORIGINS.split(',').map(o => o.trim()).filter(Boolean))
+}

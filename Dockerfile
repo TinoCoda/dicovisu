@@ -10,6 +10,9 @@ RUN npm install --prefix ./frontend --production=false
 
 COPY . .
 
+ARG VITE_BASE=/
+ARG VITE_API_BASE=
+ENV VITE_BASE=$VITE_BASE VITE_API_BASE=$VITE_API_BASE
 RUN npm run build --prefix ./frontend
 
 EXPOSE 5000
