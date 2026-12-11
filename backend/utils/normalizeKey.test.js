@@ -39,3 +39,23 @@ test('non-decomposable letters are kept and reported, not transformed', () => {
     assert.deepEqual(nonAsciiLeft('ŋâŋa'), ['ŋ']);
     assert.deepEqual(nonAsciiLeft('mêno'), []);
 });
+
+import { stripKikongo } from './normalizeKey.js';
+
+test('stripKikongo strips Kikongo tokens, keeps French ones token by token', () => {
+    assert.equal(stripKikongo('mêno').text, 'meno');
+    assert.equal(stripKikongo('Mbele maçon').text, 'Mbele maçon');
+    assert.equal(stripKikongo('Bière').text, 'Bière');
+    assert.equal(stripKikongo('Bientôt kisa').text, 'Bientôt kisa');
+    assert.equal(stripKikongo('yena télé(ku)').text, 'yena télé(ku)');
+    assert.equal(stripKikongo('lönga(ku) télé').text, 'longa(ku) télé');
+    assert.deepEqual(stripKikongo('Mbele maçon').french, ['maçon']);
+    assert.equal(stripKikongo('Mbó').text, 'Mbo');
+});
+
+test('doubtful tokens are left untouched and reported', () => {
+    const r = stripKikongo('Duté');
+    assert.equal(r.text, 'Duté');
+    assert.deepEqual(r.doubtful, ['Duté']);
+    assert.equal(stripKikongo('Chá').text, 'Chá');
+});

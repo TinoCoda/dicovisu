@@ -15,7 +15,8 @@ import os from 'os';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import mongoose from 'mongoose';
-import { normalizeKey, entryRef, stripDiacritics, nonAsciiLeft } from '../utils/normalizeKey.js';
+import { isFrenchToken, isDoubtfulToken } from '../utils/frenchTokens.js';
+import { normalizeKey, entryRef, stripDiacritics, stripKikongo, nonAsciiLeft } from '../utils/normalizeKey.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ENV_FALLBACK = path.join(os.homedir(), 'OneDrive/Documents/Javascript/visual-dico/.env');
@@ -171,13 +172,19 @@ export function identicalUnits(ws) {
 
 const variantsOf = (ws, headword, clean = (x) => x) => uniq(ws.map((w) => clean(w.word))).filter((v) => v !== headword);
 
-// Entry level is clean: headword and variants carry no accent/tone mark. The exact original spelling stays
+// Entry level is clean: Kikongo tokens of headword and variants carry no accent/tone mark (French tokens keep theirs). The exact original spelling stays
 // in sense.tonalForm and sense.merged[].word. `changes` collects every headword that was modified.
-export function cleanEntryForms(entry, changes = []) {
-    const head = stripDiacritics(entry.headword);
+export function cleanEntryForms(entry, changes = [], kept = []) {
+    const clean = (form, role) => {
+        const r = stripKikongo(form);
+        if (r.french.length) kept.push({ key: entry.key, homograph: entry.homograph, form, role, kind: 'francais', tokens: r.french });
+        if (r.doubtful.length) kept.push({ key: entry.key, homograph: entry.homograph, form, role, kind: 'douteux', tokens: r.doubtful });
+        return r.text;
+    };
+    const head = clean(entry.headword, 'headword');
     if (head !== entry.headword) changes.push({ key: entry.key, homograph: entry.homograph, from: entry.headword, to: head });
     entry.headword = head;
-    entry.variants = uniq((entry.variants || []).map(stripDiacritics)).filter((v) => v !== head);
+    entry.variants = uniq((entry.variants || []).map((v) => clean(v, 'variante'))).filter((v) => v !== head);
     return entry;
 }
 
@@ -251,6 +258,7 @@ export function buildPlan(words, existing = [], decisions = new Map()) {
 
     const creates = [];
     const headChanges = [];
+    const headKept = [];
     const appends = [];
     const conflicts = [];
     const groupInfos = [];
@@ -277,11 +285,11 @@ export function buildPlan(words, existing = [], decisions = new Map()) {
             if (!todo.length) continue;
             if (existingBy.get(`${key}#1`)) { appends.push({ key, homograph: 1, senses: todo.map(wordToSense) }); continue; }
             const headword = todo[0].word;
-            creates.push(cleanEntryForms({ key, homograph: 1, headword, variants: variantsOf(todo, headword), senses: todo.map(wordToSense), note: '', toReview: false }, headChanges));
+            creates.push(cleanEntryForms({ key, homograph: 1, headword, variants: variantsOf(todo, headword), senses: todo.map(wordToSense), note: '', toReview: false }, headChanges, headKept));
             continue;
         }
         for (const entry of planned.entries) {
-            cleanEntryForms(entry, headChanges);
+            cleanEntryForms(entry, headChanges, headKept);
             const ids = idsOfEntry(entry);
             const done = ids.filter((id) => covered.has(id));
             skipped += done.length;
@@ -295,7 +303,7 @@ export function buildPlan(words, existing = [], decisions = new Map()) {
             creates.push(entry);
         }
     }
-    return { creates, appends, conflicts, groupReport, groupInfos, headChanges, skipped, groupCount: groups.size };
+    return { creates, appends, conflicts, groupReport, groupInfos, headChanges, headKept, skipped, groupCount: groups.size };
 }
 
 // ---- invariants -------------------------------------------------------------------------------------------
@@ -383,7 +391,7 @@ export function buildReport(plan, words, check, existingCount = 0) {
     L.push(`| entrées à créer | ${entries.length} |`, `| sens à créer | ${senses} |`);
     L.push(`| sens issus d'une fusion | ${fusedSenses.length} (${merged} mots repliés dans sense.merged) |`);
     L.push(`| entrées homographes (homograph > 1) | ${homographs.length}, sur ${homographKeys.length} clés |`);
-    L.push(`| headwords modifiés (accents/tons retirés) | ${plan.headChanges.length} |`);
+    L.push(`| headwords modifiés (accents/tons retirés des jetons kikongo) | ${plan.headChanges.length} |`);
     L.push(`| entrées toReview | ${review.length} |`, `| entrées à étendre (append) | ${plan.appends.length} |`, `| conflits | ${plan.conflicts.length} |`, '');
     L.push('## Compte attendu (chiffres calculés à la main avant le dry-run)', '', '| Mesure | Attendu | Obtenu | |', '|---|---|---|---|');
     L.push(exp('mots', words.length, EXPECTED.words), exp('entrées', entries.length + existingCount, EXPECTED.entries), exp('sens', senses, EXPECTED.senses), '');
@@ -407,8 +415,14 @@ export function buildReport(plan, words, check, existingCount = 0) {
     L.push('');
     L.push('## Headwords sans accent ni ton', '', `${plan.headChanges.length} headword(s) modifié(s); les variantes sont nettoyées de la même façon. La graphie exacte reste dans sense.tonalForm et sense.merged[].word.`, '');
     for (const c of plan.headChanges) L.push(`- ${entryRef(c.key, c.homograph)} : ${c.from} -> ${c.to}`);
-    const left = entries.flatMap((e) => [e.headword, ...e.variants].map((f) => [e, f, nonAsciiLeft(f)])).filter(([, , c]) => c.length);
-    L.push('', '## Caractères non-ASCII restants dans headword/variants (non transformés)', '');
+    const fr = plan.headKept.filter((k) => k.kind === 'francais'), dbt = plan.headKept.filter((k) => k.kind === 'douteux');
+    L.push('', '## Jetons français conservés (accents gardés dans headword/variants)', '', 'Règle: l\'absence d\'accent ne vaut que pour les mots kikongo; liste explicite dans `backend/utils/frenchTokens.js`.', '');
+    if (!fr.length) L.push('Aucun.'); else for (const k of fr) L.push(`- ${entryRef(k.key, k.homograph)} (${k.role}) : ${k.form} [${k.tokens.join(', ')}]`);
+    L.push('', '## Cas douteux (laissés tels quels, accent conservé, à décider par Tino)', '');
+    if (!dbt.length) L.push('Aucun.'); else for (const k of dbt) L.push(`- ${entryRef(k.key, k.homograph)} (${k.role}) : ${k.form} [${k.tokens.join(', ')}]`);
+    const protectedOnly = (f) => stripKikongo(f).text.replace(/[\p{L}\p{M}]+(?:['’][\p{L}\p{M}]+)*/gu, (t) => (isFrenchToken(t) || isDoubtfulToken(t) ? '' : t));
+    const left = entries.flatMap((e) => [e.headword, ...e.variants].map((f) => [e, f, nonAsciiLeft(protectedOnly(f))])).filter(([, , c]) => c.length);
+    L.push('', '## Caractères non-ASCII restants dans headword/variants (hors jetons français/douteux ci-dessus)', '');
     if (!left.length) L.push('Aucun.'); else for (const [e, f, c] of left) L.push(`- ${entryRef(e.key, e.homograph)} : ${f} (${c.join(' ')})`);
     L.push('', '## Entrées toReview', '');
     for (const e of review) L.push(`- ${entryRef(e.key, e.homograph)} (${e.headword})`);

@@ -11,11 +11,25 @@ export function normalizeKey(word) {
         .trim();
 }
 
+import { isFrenchToken, isDoubtfulToken } from './frenchTokens.js';
+
 // Removes combining diacritics/tone marks (NFD, U+0300-U+036F) and keeps everything else:
 // case, parentheses, and letters that are not decomposable (e.g. eng, n-palatal) are left untouched.
 export function stripDiacritics(text) {
     if (typeof text !== 'string') return '';
     return text.normalize('NFD').replace(/[̀-ͯ]/g, '').normalize('NFC');
+}
+
+// Token by token: strips Kikongo tokens only. French tokens (frenchTokens.js) and doubtful ones are left as they are.
+// Returns { text, french: [tokens kept], doubtful: [tokens kept] }.
+export function stripKikongo(text) {
+    const french = [], doubtful = [];
+    const out = String(text ?? '').replace(/[\p{L}\p{M}]+(?:['’][\p{L}\p{M}]+)*/gu, (tok) => {
+        if (isFrenchToken(tok)) { french.push(tok); return tok; }
+        if (isDoubtfulToken(tok)) { doubtful.push(tok); return tok; }
+        return stripDiacritics(tok);
+    });
+    return { text: out, french, doubtful };
 }
 
 // Characters still outside ASCII after stripping (to be reported, never silently transformed).

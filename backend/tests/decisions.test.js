@@ -181,3 +181,16 @@ test('entry headword and variants carry no accent; exact spelling goes to tonalF
     assert.ok(p.headChanges.some((c) => c.from === 'mêno' && c.to === 'meno'));
     assert.equal(checkInvariants(ws, p.creates).ok, true);
 });
+
+test('French tokens keep their accents in headword/variants; Kikongo ones lose them', () => {
+    const ws = [w('Mbele maçon', 'Truelle'), w('Bière', 'Bière'), w('mêno', 'dents'), w('Duté', 'Thé')];
+    const p = buildPlan(ws, [], dec([]));
+    const by = Object.fromEntries(p.creates.map((e) => [e.key, e.headword]));
+    assert.equal(by['mbele macon'], 'Mbele maçon');
+    assert.equal(by['biere'], 'Bière');
+    assert.equal(by['meno'], 'meno');
+    assert.equal(by['dute'], 'Duté');
+    assert.deepEqual(p.headKept.filter((k) => k.kind === 'francais').map((k) => k.tokens[0]).sort(), ['Bière', 'maçon']);
+    assert.equal(p.headKept.filter((k) => k.kind === 'douteux').length, 1);
+    assert.equal(p.headChanges.length, 1); // only mêno
+});
