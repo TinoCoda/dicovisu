@@ -20,6 +20,19 @@ const relatedWordSchema = new mongoose.Schema({
     },
 });
 
+// Original word records folded into a fused sense (decision "fusionner"): nothing is lost.
+const mergedWordSchema = new mongoose.Schema({
+    legacyWordId: { type: mongoose.Schema.Types.ObjectId, ref: 'Word' },
+    word: String,
+    meaning: String,
+    description: String,
+    example: String,
+    language: { type: [String], default: [] },
+    translations: { type: [String], default: [] },
+    relatedWords: { type: [relatedWordSchema], default: [] },
+    audio: { type: audioSchema },
+}, { _id: false });
+
 const senseSchema = new mongoose.Schema({
     meaning: { type: String, required: true },
     description: { type: String, default: "" },
@@ -27,6 +40,8 @@ const senseSchema = new mongoose.Schema({
     translations: { type: [String], default: [] },
     example: { type: String },
     tonalForm: { type: String, default: "" },
+    note: { type: String, default: "" },
+    merged: { type: [mergedWordSchema], default: undefined },
     audio: { type: audioSchema },
     relatedWords: { type: [relatedWordSchema], default: [] },
     legacyWordId: { type: mongoose.Schema.Types.ObjectId, ref: 'Word', index: true },
@@ -34,11 +49,18 @@ const senseSchema = new mongoose.Schema({
 });
 
 const entrySchema = new mongoose.Schema({
-    key: { type: String, required: true, unique: true },
+    key: { type: String, required: true },
+    // Entries whose normalised key is identical (true homographs, decision "deux entrees") are told apart by this number.
+    homograph: { type: Number, default: 1, min: 1, validate: Number.isInteger },
     headword: { type: String, required: true },
     variants: { type: [String], default: [] },
     senses: { type: [senseSchema], default: [] },
+    note: { type: String, default: "" },
+    toReview: { type: Boolean, default: false },
 }, { timestamps: true });
+
+// (key, homograph) is the identity of an entry; key alone is no longer unique.
+entrySchema.index({ key: 1, homograph: 1 }, { unique: true });
 
 const Entry = mongoose.model("Entry", entrySchema);
 export default Entry;

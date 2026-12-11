@@ -11,4 +11,9 @@ export function normalizeKey(word) {
         .trim();
 }
 
+// Stable human-readable reference of an entry: "meno" for homograph 1, "meno#2" for the next one.
+export function entryRef(key, homograph = 1) {
+    return homograph > 1 ? `${key}#${homograph}` : key;
+}
+
 export default normalizeKey;

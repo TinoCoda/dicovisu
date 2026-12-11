@@ -3,7 +3,7 @@ import Entry from "../models/entry.model.js";
 import { normalizeKey } from "../utils/normalizeKey.js";
 
 const escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-const SENSE_FIELDS = ['meaning', 'description', 'language', 'translations', 'example', 'tonalForm', 'audio', 'relatedWords'];
+const SENSE_FIELDS = ['meaning', 'description', 'language', 'translations', 'example', 'tonalForm', 'note', 'audio', 'relatedWords'];
 
 // Whitelist of sense fields from a request body.
 export const pickSense = (body = {}) => {
@@ -36,7 +36,7 @@ export const getEntries = async (req, res) => {
         }
         const [total, data] = await Promise.all([
             Entry.countDocuments(filter),
-            Entry.find(filter).sort({ key: 1 }).skip((page - 1) * limit).limit(limit),
+            Entry.find(filter).sort({ key: 1, homograph: 1 }).skip((page - 1) * limit).limit(limit),
         ]);
         res.status(200).json({ success: true, total, page, pages: Math.ceil(total / limit), data });
     } catch (error) {
@@ -57,7 +57,13 @@ export const getEntry = async (req, res) => {
 };
 
 // POST /api/entries  { headword, senses:[...] }  or  { headword, meaning, language, ... } (one sense)
+// An entry with the same normalised key already exists -> 409, unless the caller explicitly asks for a
+// new homograph with { newHomograph: true } (same spelling, different word; the new entry gets homograph = max + 1).
 export const addEntry = async (req, res) => {
+    const conflict = async (key) => {
+        const existing = await Entry.find({ key }).sort({ homograph: 1 });
+        return res.status(409).json({ success: false, message: 'Entry already exists (send newHomograph: true to create a homograph)', data: existing });
+    };
     try {
         const { headword } = req.body || {};
         const key = normalizeKey(headword);
@@ -68,16 +74,14 @@ export const addEntry = async (req, res) => {
             const err = senseError(s);
             if (err) return res.status(400).json({ success: false, message: err });
         }
-        const existing = await Entry.findOne({ key });
-        if (existing) return res.status(409).json({ success: false, message: 'Entry already exists', data: existing });
+        const last = await Entry.findOne({ key }).sort({ homograph: -1 });
+        if (last && req.body.newHomograph !== true) return await conflict(key);
+        const homograph = last ? (last.homograph || 1) + 1 : 1;
         const variants = Array.isArray(req.body.variants) ? req.body.variants.filter((v) => v !== headword) : [];
-        const entry = await Entry.create({ key, headword, variants, senses });
+        const entry = await Entry.create({ key, homograph, headword, variants, senses });
         res.status(201).json({ success: true, data: entry });
     } catch (error) {
-        if (error.code === 11000) {
-            const existing = await Entry.findOne({ key: normalizeKey(req.body.headword) });
-            return res.status(409).json({ success: false, message: 'Entry already exists', data: existing });
-        }
+        if (error.code === 11000) return await conflict(normalizeKey(req.body.headword));
         res.status(500).json({ success: false, message: error.message });
     }
 };
