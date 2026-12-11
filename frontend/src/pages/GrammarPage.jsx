@@ -78,15 +78,15 @@ export default function GrammarPage() {
         <Box bg="bg-surface" border="1px solid" borderColor="border-default" borderRadius="lg" p={5}>
           <Heading size="sm" mb={2}>Présent ou futur ? Un seul verbe, deux sens</Heading>
           <Text fontSize="sm" color="text-muted" mb={3}>
-            La même suite « ni mu kuisa » s’écrit pareil : seul le ton de mu change, et le contexte aide à comprendre.
+            Ces deux phrases ne se distinguent que par le ton de mu. Exceptionnellement, le ton est écrit ici (accent aigu : ton haut ; accent grave : ton bas). Partout ailleurs, Dicovisu n’écrit pas les tons : la suite « ni mu kuisa » s’écrit pareil et le contexte aide à comprendre.
           </Text>
           <VStack align="stretch" spacing={3}>
             <Box borderLeft="3px solid" borderColor="orange.300" pl={3}>
-              <Text fontStyle="italic" fontWeight="600">Mbasi ni mu kuisa ku Ngabu (H131).</Text>
+              <Text fontStyle="italic" fontWeight="600">Mbasi ni mù kuisa ku Ngabu (H131).</Text>
               <Text color="text-muted">Demain je viendrai au Gabon. <Badge ml={1}>futur : mu à ton bas</Badge></Text>
             </Box>
             <Box borderLeft="3px solid" borderColor="orange.300" pl={3}>
-              <Text fontStyle="italic" fontWeight="600">Ni mu kuisa, nakhidi ku nzila (H131).</Text>
+              <Text fontStyle="italic" fontWeight="600">Ni mú kuisa, nakhidi ku nzila (H131).</Text>
               <Text color="text-muted">J’arrive, je suis encore en chemin. <Badge ml={1}>présent progressif : mu à ton haut</Badge></Text>
             </Box>
           </VStack>
