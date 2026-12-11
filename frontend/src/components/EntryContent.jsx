@@ -9,11 +9,11 @@ import { SERVER_API_URL } from '../api/config/serverUrl';
 
 const relationshipLabels = {
   singular: 'Singulier', plural: 'Pluriel', synonym: 'Synonyme', antonym: 'Antonyme',
-  variant: 'Variante', derived: 'Dérivé de', see_also: 'Voir aussi', infinitive: 'Infinitif',
+  variant: 'Variante', derived: 'Dérivé de', see_also: 'Voir aussi', infinitive: 'Infinitif', past_wa: 'Prétérite', past_narrative: 'Passé narratif', perfect_recent: 'Accompli (passé récent)',
 };
 const relationshipColors = {
   singular: 'blue', plural: 'blue', synonym: 'green', antonym: 'red',
-  variant: 'purple', derived: 'orange', see_also: 'gray', infinitive: 'teal',
+  variant: 'purple', derived: 'orange', see_also: 'gray', infinitive: 'teal', past_wa: 'cyan', past_narrative: 'blue', perfect_recent: 'green',
 };
 
 export function LanguageBadges({ codes = [] }) {
