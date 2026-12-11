@@ -23,8 +23,8 @@ const TENSES = [
     bentley: 'Present Perfect (Ngijidi : « je suis venu »)',
   },
   {
-    name: 'Plus-que-parfait', form: 'na tungidi (je), wa tungidi (tu, il, elle)',
-    sense: 'Le parfait placé dans le passé : l’action était finie à un moment du passé (« j’avais construit », « il y a 3 mois »).',
+    name: 'Passé composé', form: 'na tungidi (je), wa tungidi (tu, il, elle)',
+    sense: 'Un fait passé, fini, lié à des événements du passé : « il a construit », « il s’est rasé hier ». Il s’emploie autrement qu’en français, toujours rattaché au passé. (Bentley l’appelle Past Perfect : Yasumbidi, « j’avais acheté ».)',
     bentley: 'Past Perfect (Yasumbidi : « j’avais acheté »)',
   },
   {
@@ -42,7 +42,7 @@ const TENSES = [
 const GLOSSARY = [
   ['Infinitif', 'la forme du verbe qui sert de titre dans le dictionnaire.'],
   ['Parfait', 'action terminée dont on regarde le résultat présent.'],
-  ['Plus-que-parfait', 'le parfait, mais dans le passé (l’action était déjà finie à ce moment-là).'],
+  ['Passé composé', 'un fait passé et fini, rattaché à des événements du passé (en H131 il ne se comporte pas comme le passé composé français).'],
   ['Prétérit', 'le passé du récit : des faits terminés qui se suivent.'],
   ['Imparfait', 'le passé qui dure ou qui se répète : habitudes, états.'],
 ];

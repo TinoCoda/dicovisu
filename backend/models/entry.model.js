@@ -15,7 +15,7 @@ const relatedWordSchema = new mongoose.Schema({
     word: { type: String, required: true },
     relationshipType: {
         type: String,
-        enum: ['singular', 'plural', 'synonym', 'antonym', 'variant', 'derived', 'see_also', 'infinitive', 'pluperfect', 'preterite', 'perfect', 'imperfect'],
+        enum: ['singular', 'plural', 'synonym', 'antonym', 'variant', 'derived', 'see_also', 'infinitive', 'compound_past', 'preterite', 'perfect', 'imperfect'],
         required: true,
     },
 });
