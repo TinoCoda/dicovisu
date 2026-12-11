@@ -46,12 +46,12 @@ const TENSES = [
 
 // ✓ = form given or confirmed by the dictionary author; ~ = deduced from the rule, to be confirmed.
 const CONJ = [
-  { p: 'je', narr: ['na tunga', '~'], pqp: ['naba (ku)tunga', '✓'], imp: ['naba tunganga', '✓'], pc: ['na tungidi', '✓'] },
+  { p: 'je', narr: ['na tunga', '✓'], pqp: ['naba (ku)tunga', '✓'], imp: ['naba tunganga', '✓'], pc: ['na tungidi', '✓'] },
   { p: 'tu', narr: ['wa tunga', '✓'], pqp: ['waba (ku)tunga', '✓'], imp: ['waba tunganga', '✓'], pc: ['wa tungidi', '✓'] },
   { p: 'il, elle', narr: ['ka tunga / wa tunga', '✓'], pqp: ['kaba (ku)tunga', '✓'], imp: ['kaba tunganga', '✓'], pc: ['wa tungidi', '✓'] },
   { p: 'nous', narr: ['ta tunga', '✓'], pqp: ['taba (ku)tunga', '✓'], imp: ['taba tunganga', '~'], pc: ['tua tungidi', '✓'] },
   { p: 'vous', narr: ['la tunga', '✓'], pqp: ['laba (ku)tunga', '~'], imp: ['laba tunganga', '~'], pc: ['lua tungidi', '✓'] },
-  { p: 'ils, elles', narr: ['ba tunga', '~'], pqp: ['baba (ku)tunga', '✓'], imp: ['baba tunganga', '✓'], pc: ['ba tungidi', '✓'] },
+  { p: 'ils, elles', narr: ['ba tunga', '✓'], pqp: ['baba (ku)tunga', '✓'], imp: ['baba tunganga', '✓'], pc: ['ba tungidi', '✓'] },
 ];
 
 const SAME_EVENT = [
