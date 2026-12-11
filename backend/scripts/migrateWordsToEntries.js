@@ -556,7 +556,7 @@ async function main() {
 
         if (!apply && WORDS === 'words' && ENTRIES === 'entries') fs.writeFileSync(REPORT_PATH, buildReport(plan, words, check, existing.length), 'utf8');
         if (!apply && WORDS === 'words' && ENTRIES === 'entries') fs.writeFileSync(THREE_PLUS_PATH, toTsv(threePlusRows(plan, words, decisions), ['key', 'mots', 'decision_tino', 'applique', 'question']), 'utf8');
-        console.log('reports written: planning/rapport-dry-run-decisions.md, planning/groupes-3plus-a-regarder.tsv');
+        if (!apply && WORDS === 'words' && ENTRIES === 'entries') console.log('reports written: planning/rapport-dry-run-decisions.md, planning/groupes-3plus-a-regarder.tsv');
 
         const expectedOk = finalEntries.length === EXPECTED.entries && finalEntries.reduce((n, e) => n + e.senses.length, 0) === EXPECTED.senses && words.length === EXPECTED.words;
         if (!check.ok || plan.conflicts.length || !expectedOk) { process.exitCode = 1; console.log('NOT OK: counts or invariants differ; nothing will be written.'); return; }
