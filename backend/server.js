@@ -11,6 +11,7 @@ import { logEvents, logger } from './middleware/logger.js';
 import { connectDB } from './config/db.js';
 
 import wordRoutes from './routes/word.route.js';
+import entryRoutes from './routes/entry.route.js';
 import languageRoute from './routes/language.route.js';
 import userRoute from './routes/user.route.js';
 import authRoute from './routes/auth.route.js';
@@ -41,6 +42,7 @@ app.use(cookieParser());
 // No need to serve static files from local filesystem anymore
 
 app.use('/api/words', wordRoutes);
+app.use('/api/entries', entryRoutes);
 app.use('/api/languages', languageRoute);
 app.use('/api/users', userRoute);
 app.use('/api/auth', authRoute);

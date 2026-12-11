@@ -1,0 +1,149 @@
+import mongoose from "mongoose";
+import Entry from "../models/entry.model.js";
+import { normalizeKey } from "../utils/normalizeKey.js";
+
+const escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const SENSE_FIELDS = ['meaning', 'description', 'language', 'translations', 'example', 'tonalForm', 'audio', 'relatedWords'];
+
+// Whitelist of sense fields from a request body.
+export const pickSense = (body = {}) => {
+    const sense = {};
+    for (const f of SENSE_FIELDS) if (body[f] !== undefined) sense[f] = body[f];
+    return sense;
+};
+
+const senseError = (s) => {
+    if (!s.meaning || typeof s.meaning !== 'string') return 'meaning is required';
+    if (!Array.isArray(s.language) || !s.language.length) return 'language (array of Guthrie codes) is required';
+    return null;
+};
+
+// GET /api/entries?q=&page=&limit=
+export const getEntries = async (req, res) => {
+    try {
+        const page = Math.max(parseInt(req.query.page, 10) || 1, 1);
+        const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 50, 1), 200);
+        const q = (req.query.q || '').trim();
+        let filter = {};
+        if (q) {
+            const key = normalizeKey(q);
+            const anyRx = { $regex: escapeRegex(q), $options: 'i' };
+            filter = { $or: [
+                ...(key ? [{ key: { $regex: '^' + escapeRegex(key) } }] : []),
+                { 'senses.meaning': anyRx },
+                { 'senses.translations': anyRx },
+            ] };
+        }
+        const [total, data] = await Promise.all([
+            Entry.countDocuments(filter),
+            Entry.find(filter).sort({ key: 1 }).skip((page - 1) * limit).limit(limit),
+        ]);
+        res.status(200).json({ success: true, total, page, pages: Math.ceil(total / limit), data });
+    } catch (error) {
+        res.status(500).json({ success: false, message: error.message });
+    }
+};
+
+export const getEntry = async (req, res) => {
+    try {
+        const { id } = req.params;
+        if (!mongoose.Types.ObjectId.isValid(id)) return res.status(400).json({ success: false, message: 'Invalid entry id' });
+        const entry = await Entry.findById(id);
+        if (!entry) return res.status(404).json({ success: false, message: 'Entry not found' });
+        res.status(200).json({ success: true, data: entry });
+    } catch (error) {
+        res.status(500).json({ success: false, message: error.message });
+    }
+};
+
+// POST /api/entries  { headword, senses:[...] }  or  { headword, meaning, language, ... } (one sense)
+export const addEntry = async (req, res) => {
+    try {
+        const { headword } = req.body || {};
+        const key = normalizeKey(headword);
+        if (!key) return res.status(400).json({ success: false, message: 'headword is required' });
+        const rawSenses = Array.isArray(req.body.senses) ? req.body.senses : [req.body];
+        const senses = rawSenses.map(pickSense);
+        for (const s of senses) {
+            const err = senseError(s);
+            if (err) return res.status(400).json({ success: false, message: err });
+        }
+        const existing = await Entry.findOne({ key });
+        if (existing) return res.status(409).json({ success: false, message: 'Entry already exists', data: existing });
+        const variants = Array.isArray(req.body.variants) ? req.body.variants.filter((v) => v !== headword) : [];
+        const entry = await Entry.create({ key, headword, variants, senses });
+        res.status(201).json({ success: true, data: entry });
+    } catch (error) {
+        if (error.code === 11000) {
+            const existing = await Entry.findOne({ key: normalizeKey(req.body.headword) });
+            return res.status(409).json({ success: false, message: 'Entry already exists', data: existing });
+        }
+        res.status(500).json({ success: false, message: error.message });
+    }
+};
+
+// POST /api/entries/:id/senses
+export const addSense = async (req, res) => {
+    try {
+        const { id } = req.params;
+        if (!mongoose.Types.ObjectId.isValid(id)) return res.status(400).json({ success: false, message: 'Invalid entry id' });
+        const sense = pickSense(req.body);
+        const err = senseError(sense);
+        if (err) return res.status(400).json({ success: false, message: err });
+        const entry = await Entry.findById(id);
+        if (!entry) return res.status(404).json({ success: false, message: 'Entry not found' });
+        entry.senses.push(sense);
+        await entry.save();
+        res.status(201).json({ success: true, data: entry });
+    } catch (error) {
+        res.status(500).json({ success: false, message: error.message });
+    }
+};
+
+// PUT /api/entries/:id/senses/:senseId  (partial update of a sense)
+export const updateSense = async (req, res) => {
+    try {
+        const { id, senseId } = req.params;
+        if (!mongoose.Types.ObjectId.isValid(id) || !mongoose.Types.ObjectId.isValid(senseId)) {
+            return res.status(400).json({ success: false, message: 'Invalid id' });
+        }
+        const entry = await Entry.findById(id);
+        if (!entry) return res.status(404).json({ success: false, message: 'Entry not found' });
+        const sense = entry.senses.id(senseId);
+        if (!sense) return res.status(404).json({ success: false, message: 'Sense not found' });
+        const changes = pickSense(req.body);
+        sense.set(changes);
+        const merged = { meaning: sense.meaning, language: sense.language };
+        const err = senseError(merged);
+        if (err) return res.status(400).json({ success: false, message: err });
+        await entry.save();
+        res.status(200).json({ success: true, data: entry });
+    } catch (error) {
+        res.status(500).json({ success: false, message: error.message });
+    }
+};
+
+// GET /api/entries/statistics
+export const getEntryStatistics = async (req, res) => {
+    try {
+        const [totals] = await Entry.aggregate([
+            { $project: { n: { $size: '$senses' }, withEx: { $size: { $filter: { input: '$senses', cond: { $gt: [{ $strLenCP: { $trim: { input: { $ifNull: ['$$this.example', ''] } } } }, 0] } } } } } },
+            { $group: { _id: null, entries: { $sum: 1 }, senses: { $sum: '$n' }, sensesWithExample: { $sum: '$withEx' } } },
+        ]);
+        const byLanguage = await Entry.aggregate([
+            { $unwind: '$senses' },
+            { $unwind: '$senses.language' },
+            { $group: { _id: '$senses.language', senses: { $sum: 1 } } },
+            { $sort: { senses: -1 } },
+            { $project: { _id: 0, languageCode: '$_id', senses: 1 } },
+        ]);
+        res.status(200).json({ success: true, data: {
+            entries: totals?.entries || 0,
+            senses: totals?.senses || 0,
+            sensesWithExample: totals?.sensesWithExample || 0,
+            byLanguage,
+        } });
+    } catch (error) {
+        res.status(500).json({ success: false, message: error.message });
+    }
+};
