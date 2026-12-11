@@ -1,7 +1,8 @@
 import axios from "axios";
 import axiosApi from "../auth/interceptor";
+import { SERVER_API_URL } from "../../api/config/serverUrl.js";
 
-const API_BASE_URL = '/api';
+const API_BASE_URL = `${SERVER_API_URL}/api`;
 
 export async function useRegisterEndpoint(username, password, name) {
     const requestUrl = `${API_BASE_URL}/users/register`;
