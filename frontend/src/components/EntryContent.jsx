@@ -13,7 +13,7 @@ const relationshipLabels = {
 };
 const relationshipColors = {
   singular: 'blue', plural: 'blue', synonym: 'green', antonym: 'red',
-  variant: 'purple', derived: 'orange', see_also: 'gray', infinitive: 'teal', pluperfect: 'cyan', preterite: 'blue', perfect: 'Parfait (présent / passé récent)',
+  variant: 'purple', derived: 'orange', see_also: 'gray', infinitive: 'teal', pluperfect: 'cyan', preterite: 'blue', perfect: 'green',
 };
 
 export function LanguageBadges({ codes = [] }) {
