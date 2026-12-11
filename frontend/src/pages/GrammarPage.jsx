@@ -76,6 +76,23 @@ export default function GrammarPage() {
         </TableContainer>
 
         <Box bg="bg-surface" border="1px solid" borderColor="border-default" borderRadius="lg" p={5}>
+          <Heading size="sm" mb={2}>Présent ou futur ? Un seul verbe, deux sens</Heading>
+          <Text fontSize="sm" color="text-muted" mb={3}>
+            La même suite « ni mu kuisa » s’écrit pareil : seul le ton de mu change, et le contexte aide à comprendre.
+          </Text>
+          <VStack align="stretch" spacing={3}>
+            <Box borderLeft="3px solid" borderColor="orange.300" pl={3}>
+              <Text fontStyle="italic" fontWeight="600">Mbasi ni mu kuisa ku Ngabu (H131).</Text>
+              <Text color="text-muted">Demain je viendrai au Gabon. <Badge ml={1}>futur : mu à ton bas</Badge></Text>
+            </Box>
+            <Box borderLeft="3px solid" borderColor="orange.300" pl={3}>
+              <Text fontStyle="italic" fontWeight="600">Ni mu kuisa, nakhidi ku nzila (H131).</Text>
+              <Text color="text-muted">J’arrive, je suis encore en chemin. <Badge ml={1}>présent progressif : mu à ton haut</Badge></Text>
+            </Box>
+          </VStack>
+        </Box>
+
+        <Box bg="bg-surface" border="1px solid" borderColor="border-default" borderRadius="lg" p={5}>
           <Heading size="sm" mb={2}>Les personnes</Heading>
           <List spacing={1}>
             <ListItem><b>na</b> = je &nbsp;·&nbsp; <b>wa</b> = tu, il, elle &nbsp;·&nbsp; <b>ba</b> = ils (observé dans le dictionnaire)</ListItem>
