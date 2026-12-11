@@ -11,6 +11,10 @@ const axiosApi = axios.create({
 // Add a request interceptor
 axiosApi.interceptors.request.use(
   (config) => {
+    // Callers build URLs as `${SERVER_API_URL}/api/...` already: do not prepend the base path a second time.
+    if (SERVER_API_URL && typeof config.url === 'string' && config.url.startsWith(`${SERVER_API_URL}/`)) {
+      config.baseURL = '';
+    }
     const token = baseStore.getState().token;
 
     if (token) {
