@@ -18,22 +18,33 @@ const senseError = (s) => {
     return null;
 };
 
+// Ids of entries listing q among their variants (e.g. "vioka" -> hioka). Collation strength 1 ignores case,
+// accents and tone marks, so the match is exact on the letters only.
+export const variantIds = async (q) => {
+    const docs = await Entry.find({ variants: q }).collation({ locale: 'en', strength: 1 }).select('_id').lean();
+    return docs.map((d) => d._id);
+};
+
+// Mongo filter of a search: key prefix, meaning/translation substring, or exact variant (ids from variantIds).
+export const buildSearchFilter = (q, ids = []) => {
+    if (!q) return {};
+    const key = normalizeKey(q);
+    const anyRx = { $regex: escapeRegex(q), $options: 'i' };
+    return { $or: [
+        ...(key ? [{ key: { $regex: '^' + escapeRegex(key) } }] : []),
+        ...(ids.length ? [{ _id: { $in: ids } }] : []),
+        { 'senses.meaning': anyRx },
+        { 'senses.translations': anyRx },
+    ] };
+};
+
 // GET /api/entries?q=&page=&limit=
 export const getEntries = async (req, res) => {
     try {
         const page = Math.max(parseInt(req.query.page, 10) || 1, 1);
         const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 50, 1), 200);
         const q = (req.query.q || '').trim();
-        let filter = {};
-        if (q) {
-            const key = normalizeKey(q);
-            const anyRx = { $regex: escapeRegex(q), $options: 'i' };
-            filter = { $or: [
-                ...(key ? [{ key: { $regex: '^' + escapeRegex(key) } }] : []),
-                { 'senses.meaning': anyRx },
-                { 'senses.translations': anyRx },
-            ] };
-        }
+        const filter = buildSearchFilter(q, q ? await variantIds(q) : []);
         const [total, data] = await Promise.all([
             Entry.countDocuments(filter),
             Entry.find(filter).sort({ key: 1, homograph: 1 }).skip((page - 1) * limit).limit(limit),

@@ -26,3 +26,14 @@ test('audio and relatedWords keep the word schema shape', () => {
     const bad = new Entry({ key: 'a', headword: 'a', senses: [{ meaning: 'm', language: ['H1'], relatedWords: [{ word: 'b', relationshipType: 'nope' }] }] });
     assert.ok(bad.validateSync());
 });
+
+import { buildSearchFilter } from '../controllers/entry.controller.js';
+
+test('search filter: key prefix, meanings, and variant ids when given', () => {
+    assert.deepEqual(buildSearchFilter(''), {});
+    const f = buildSearchFilter('Víoka', ['id1']);
+    assert.deepEqual(f.$or[0], { key: { $regex: '^vioka' } });
+    assert.deepEqual(f.$or[1], { _id: { $in: ['id1'] } });
+    assert.equal(f.$or.length, 4);
+    assert.equal(buildSearchFilter('vioka').$or.length, 3);
+});

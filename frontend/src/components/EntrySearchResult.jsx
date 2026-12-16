@@ -1,13 +1,14 @@
 import { Box, List, ListItem, Text, HStack, VStack, Badge, Button } from '@chakra-ui/react';
 import { useNavigate } from 'react-router-dom';
-import { entryLabels } from '../utils/entryUtils';
+import { entryLabels, matchedVariant } from '../utils/entryUtils';
 import { LanguageBadges } from './EntryContent';
 
 // One row per entry: headword ("meno (2)" for homographs) and the short list of its senses.
-function EntryRow({ entry, label, onSelect }) {
+function EntryRow({ entry, label, query, onSelect }) {
   const navigate = useNavigate();
   const open = () => { onSelect?.(entry); navigate(`/entry/${entry._id}`); };
   const senses = entry.senses || [];
+  const variant = matchedVariant(entry, query);
   return (
     <ListItem
       borderBottom="1px solid" borderColor="border-default"
@@ -20,6 +21,7 @@ function EntryRow({ entry, label, onSelect }) {
         <Box flex="0 0 35%" px={3} py={2} borderRight="1px solid" borderColor="border-default">
           <HStack spacing={2} wrap="wrap">
             <Text fontFamily="heading" fontSize="sm" fontWeight="600" color="blue.400">{label}</Text>
+            {variant && <Badge colorScheme="purple" fontSize="2xs" data-testid="variant-badge">« {variant} » : voir {label}</Badge>}
             {entry.toReview && <Badge colorScheme="orange" fontSize="2xs">à regarder</Badge>}
           </HStack>
         </Box>
@@ -64,7 +66,7 @@ const EntrySearchResult = ({ entries = [], query = '', total = 0, hasMore = fals
         </Box>
       </HStack>
       <List spacing={0}>
-        {entries.map((e, i) => <EntryRow key={e._id} entry={e} label={labels[i]} onSelect={onSelect} />)}
+        {entries.map((e, i) => <EntryRow key={e._id} entry={e} label={labels[i]} query={query} onSelect={onSelect} />)}
       </List>
       {hasMore && (
         <Box p={3} textAlign="center">

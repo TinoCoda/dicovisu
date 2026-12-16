@@ -246,3 +246,11 @@ export function senseFormErrors(form) {
   if (!form.language.length) e.push('Choisir au moins un code de langue (Guthrie).');
   return e;
 }
+
+// When an entry was found through one of its variants (e.g. "vioka" -> hioka) and not through its own key,
+// returns that variant as written in the entry; otherwise null. Case, tones and accents are ignored.
+export function matchedVariant(entry, query) {
+  const q = normalizeKey(query);
+  if (!q || !entry || normalizeKey(entry.key || entry.headword) === q) return null;
+  return (entry.variants || []).find((v) => normalizeKey(v) === q) || null;
+}

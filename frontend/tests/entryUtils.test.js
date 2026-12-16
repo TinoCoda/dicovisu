@@ -106,3 +106,14 @@ test('addRelation: free text word, known type, no duplicate', () => {
   assert.equal(addRelation(l1, 'dinu', 'antonym').length, 2);
   assert.equal(RELATIONSHIP_TYPES.length, 12);
 });
+
+import { matchedVariant } from '../src/utils/entryUtils.js';
+
+test('matchedVariant: vioka finds hioka through its variant, ignoring tones and case', () => {
+  const hioka = { key: 'hioka', headword: 'hioka(ku)', variants: ['víoka', 'vioka(ku)'] };
+  assert.equal(matchedVariant(hioka, 'vioka'), 'víoka');
+  assert.equal(matchedVariant(hioka, 'VÍOKA'), 'víoka');
+  assert.equal(matchedVariant(hioka, 'hioka'), null);
+  assert.equal(matchedVariant(hioka, 'moyo'), null);
+  assert.equal(matchedVariant(hioka, ''), null);
+});
