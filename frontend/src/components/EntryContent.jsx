@@ -4,13 +4,10 @@ import {
   Accordion, AccordionItem, AccordionButton, AccordionPanel, AccordionIcon,
 } from '@chakra-ui/react';
 import { FaVolumeUp } from 'react-icons/fa';
-import { parseExamples, audioSrc } from '../utils/entryUtils';
+import { parseExamples, audioSrc, RELATIONSHIP_LABELS } from '../utils/entryUtils';
 import { SERVER_API_URL } from '../api/config/serverUrl';
 
-const relationshipLabels = {
-  singular: 'Singulier', plural: 'Pluriel', synonym: 'Synonyme', antonym: 'Antonyme',
-  variant: 'Variante', derived: 'Dérivé de', see_also: 'Voir aussi', infinitive: 'Infinitif', compound_past: 'Passé composé', preterite: 'Prétérit (passé narratif)', perfect: 'Parfait (présent / passé récent)', imperfect: 'Imparfait (habitude, situation répétée)',
-};
+const relationshipLabels = RELATIONSHIP_LABELS;
 const relationshipColors = {
   singular: 'blue', plural: 'blue', synonym: 'green', antonym: 'red',
   variant: 'purple', derived: 'orange', see_also: 'gray', infinitive: 'teal', compound_past: 'cyan', preterite: 'blue', perfect: 'green', imperfect: 'purple',

@@ -187,8 +187,24 @@ export function audioSrc(audio, apiBase = '') {
 
 // ---- Sense form <-> API payload ---------------------------------------------------------------
 
+// Link types accepted by the backend (entry.model.js) with their French labels.
+export const RELATIONSHIP_LABELS = {
+  singular: 'Singulier', plural: 'Pluriel', synonym: 'Synonyme', antonym: 'Antonyme',
+  variant: 'Variante', derived: 'Dérivé de', see_also: 'Voir aussi', infinitive: 'Infinitif', compound_past: 'Passé composé',
+  preterite: 'Prétérit (passé narratif)', perfect: 'Parfait (présent / passé récent)', imperfect: 'Imparfait (habitude, situation répétée)',
+};
+export const RELATIONSHIP_TYPES = Object.keys(RELATIONSHIP_LABELS);
+
+// Adds a link to a list of links; refuses empty words, unknown types and duplicates (same word + type, case-insensitive).
+export function addRelation(list, word, relationshipType) {
+  const w = String(word || '').trim();
+  if (!w || !RELATIONSHIP_TYPES.includes(relationshipType)) return list;
+  const dup = list.some((r) => r.relationshipType === relationshipType && String(r.word).trim().toLowerCase() === w.toLowerCase());
+  return dup ? list : [...list, { word: w, relationshipType }];
+}
+
 export const emptySenseForm = () => ({
-  meaning: '', translationsRaw: '', language: [], description: '', example: '', tonalForm: '', note: '',
+  meaning: '', translationsRaw: '', language: [], description: '', example: '', tonalForm: '', note: '', relatedWords: [],
 });
 
 export function senseToForm(sense) {
@@ -200,6 +216,8 @@ export function senseToForm(sense) {
     example: sense.example || '',
     tonalForm: sense.tonalForm || '',
     note: sense.note || '',
+    // Whole link objects are kept (wordId, _id...) so that saving never loses anything.
+    relatedWords: (sense.relatedWords || []).map((r) => ({ ...r })),
   };
 }
 
@@ -213,10 +231,12 @@ export function formToSense(form, { full = false } = {}) {
     example: form.example.trim(),
     tonalForm: form.tonalForm.trim(),
     note: form.note.trim(),
+    relatedWords: (form.relatedWords || []).filter((r) => String(r.word || '').trim() && r.relationshipType),
   };
   if (full) return s;
   for (const k of ['description', 'example', 'tonalForm', 'note']) if (!s[k]) delete s[k];
   if (!s.translations.length) delete s.translations;
+  if (!s.relatedWords.length) delete s.relatedWords;
   return s;
 }
 

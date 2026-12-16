@@ -100,7 +100,7 @@ export const addSense = async (req, res) => {
         await entry.save();
         res.status(201).json({ success: true, data: entry });
     } catch (error) {
-        res.status(500).json({ success: false, message: error.message });
+        res.status(error.name === 'ValidationError' ? 400 : 500).json({ success: false, message: error.message });
     }
 };
 
@@ -123,7 +123,7 @@ export const updateSense = async (req, res) => {
         await entry.save();
         res.status(200).json({ success: true, data: entry });
     } catch (error) {
-        res.status(500).json({ success: false, message: error.message });
+        res.status(error.name === 'ValidationError' ? 400 : 500).json({ success: false, message: error.message });
     }
 };
 

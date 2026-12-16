@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   normalizeKey, entryLabel, entryLabels, hasDoubledVowel, hasDiacritics, parseExamples, normalizeImport,
-  buildImportPlan, summarizePlan, formToSense, senseToForm, emptySenseForm, senseFormErrors, splitList,
+  buildImportPlan, summarizePlan, addRelation, RELATIONSHIP_TYPES, formToSense, senseToForm, emptySenseForm, senseFormErrors, splitList,
 } from '../src/utils/entryUtils.js';
 
 test('normalizeKey matches the backend rule', () => {
@@ -82,4 +82,27 @@ test('sense form <-> payload', () => {
   assert.deepEqual(senseToForm({ meaning: 'a', language: ['H1'], translations: ['x', 'y'] }).translationsRaw, 'x, y');
   assert.equal(senseFormErrors(emptySenseForm()).length, 2);
   assert.deepEqual(splitList('a, b;c,,'), ['a', 'b', 'c']);
+});
+
+test('relatedWords survive the sense form round trip, extra fields included', () => {
+  const stored = { meaning: 'a', language: ['H131'], relatedWords: [{ _id: 'r1', wordId: 'w1', word: 'meno', relationshipType: 'plural' }] };
+  const form = senseToForm(stored);
+  assert.deepEqual(form.relatedWords, stored.relatedWords);
+  assert.notEqual(form.relatedWords[0], stored.relatedWords[0], 'copied, not shared');
+  assert.deepEqual(formToSense(form, { full: true }).relatedWords, stored.relatedWords, 'wordId and _id kept');
+  const removed = formToSense({ ...form, relatedWords: [] }, { full: true });
+  assert.deepEqual(removed.relatedWords, [], 'removing every link clears them on edit');
+  assert.equal('relatedWords' in formToSense({ ...emptySenseForm(), meaning: 'x', language: ['H131'] }), false, 'creation omits empty links');
+  const created = formToSense({ ...emptySenseForm(), meaning: 'x', language: ['H131'], relatedWords: [{ word: 'dinu', relationshipType: 'synonym' }, { word: ' ', relationshipType: 'synonym' }] });
+  assert.deepEqual(created.relatedWords, [{ word: 'dinu', relationshipType: 'synonym' }]);
+});
+
+test('addRelation: free text word, known type, no duplicate', () => {
+  const l1 = addRelation([], ' dinu ', 'synonym');
+  assert.deepEqual(l1, [{ word: 'dinu', relationshipType: 'synonym' }]);
+  assert.equal(addRelation(l1, 'DINU', 'synonym'), l1);
+  assert.equal(addRelation(l1, '', 'synonym'), l1);
+  assert.equal(addRelation(l1, 'x', 'bogus'), l1);
+  assert.equal(addRelation(l1, 'dinu', 'antonym').length, 2);
+  assert.equal(RELATIONSHIP_TYPES.length, 12);
 });
